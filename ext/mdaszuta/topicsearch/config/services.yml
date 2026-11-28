@@ -9,12 +9,15 @@ services:
       - '@config'
       - '@content.visibility'
 
-  mdaszuta.topicsearch.event.listener:
+  mdaszuta.topicsearch.listener:
     class: mdaszuta\topicsearch\event\main_listener
     arguments:
       - '@template'
-      - '%core.root_path%'
       - '@controller.helper'
+      - '@path_helper'
+      - '@language'
+      - '@auth'
       - '@config'
+      - '@user'
     tags:
       - { name: event.listener }
