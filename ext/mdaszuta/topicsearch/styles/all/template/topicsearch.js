@@ -504,12 +504,17 @@
 	 */
 	searchBox.addEventListener('keydown', function (e) {
 		if (e.key === 'Escape') {
-			searchBox.value = '';
+			this.value = '';
 			hideResultsBox();
 			resetActiveIndex();
-			if (debounceTimer) {
-				clearTimeout(debounceTimer);
+
+			if (debounceTimer) { clearTimeout(debounceTimer); } // Clear previous timer
+
+			if (abortController) {
+				abortController.abort();
+				abortController = null;
 			}
+
 			return;
 		}
 
@@ -526,6 +531,17 @@
 			e.preventDefault();
 			const link = items[activeIndex]?.querySelector('a');
 			if (link) { window.location.href = link.href; }
+		}
+	});
+
+	/**
+	 * Focus handler: re-renders cached results when returning focus to the search box,
+	 * so users can see autocomplete results again without having to retype the query.
+	 */
+	searchBox.addEventListener('focus', function () {
+		const query = this.value.trim();
+		if (query.length >= MIN_QUERY_LENGTH && cache.has(query)) {
+			renderResults(cache.get(query), query);
 		}
 	});
 
@@ -597,6 +613,7 @@
 	function hideResultsBox() {
 		resultBox.style.display = 'none';
 		searchBox.setAttribute('aria-expanded', 'false');
+		resultBox.replaceChildren();
 	}
 
 })(window, document);
