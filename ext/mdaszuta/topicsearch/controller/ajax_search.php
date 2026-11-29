@@ -24,6 +24,10 @@ class ajax_search
 	private const MAX_QUERY_LENGTH = 100;
 	private const MAX_RESULTS = 20;
 
+	private const RATE_WINDOW = 60; // 60 seconds
+	private const RATE_LIMIT_USER = 90; // 90 requests per minute for logged-in users
+	private const RATE_LIMIT_GUEST = 60; // 60 requests per minute for guests
+
 	/**
 	 * Constructor for the ajax_search class.
 	 * Initializes the database driver, request handler, user object, auth system, configuration object, and content visibility handler.
@@ -126,6 +130,60 @@ class ajax_search
 	}
 
 	/**
+	 * Create a hardened JSON response with nosniff and private no-store cache headers.
+	 * @param array $data Response payload
+	 * @param int $status HTTP status code
+	 * @return JsonResponse
+	 */
+	private function create_json_response(array $data, int $status = 200): JsonResponse
+	{
+		$response = new JsonResponse($data, $status);
+		$response->headers->set('X-Content-Type-Options', 'nosniff');
+		$response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+
+		return $response;
+	}
+
+	/**
+	 * Lightweight APCu sliding-window rate limiter (fail-open if APCu is unavailable).
+	 * Protects MySQL from full-table-scan floods without impacting normal typing responsiveness.
+	 */
+	private function is_rate_limited(): bool
+	{
+		if (!function_exists('apcu_enabled') || !apcu_enabled()) {
+			return false;
+		}
+
+		// Determine the rate limit based on whether the user is logged in or a guest
+		$is_guest = ((int) $this->user->data['user_id'] === ANONYMOUS);
+		$limit = $is_guest ? self::RATE_LIMIT_GUEST : self::RATE_LIMIT_USER;
+
+		// Use the user's IP address as the key for rate limiting; fallback to 'unknown' if not available
+		$ip = $this->user->ip ?: 'unknown';
+		$key = 'mdaszuta_topicsearch:rate:' . $ip;
+		$now = (int) (hrtime(true) / 1000);
+		$window_start = $now - (self::RATE_WINDOW * 1_000_000);
+
+		// Fetch the current request timestamps from APCu; if not found, initialize an empty array
+		$requests = apcu_fetch($key, $success);
+		if (!$success || !is_array($requests)) {
+			$requests = [];
+		}
+
+		// Filter out timestamps that are outside the current rate limit window
+		$requests = array_values(array_filter($requests, fn($t) => is_int($t) && $t > $window_start));
+		if (count($requests) >= $limit) {
+			return true;
+		}
+
+		// Add the current timestamp to the list and store it back in APCu with the window duration
+		$requests[] = $now;
+		apcu_store($key, $requests, self::RATE_WINDOW);
+
+		return false;
+	}
+
+	/**
 	 * Handle the AJAX search request.
 	 * This method processes the search query, retrieves allowed forums,
 	 * normalizes the search string, and fetches matching topics from the database.
@@ -135,24 +193,30 @@ class ajax_search
 	public function handle(): JsonResponse
 	{
 		if (!$this->request->is_ajax()) {
-			return new JsonResponse(['error' => 'Invalid request'], 400);
+			return $this->create_json_response(['error' => 'Invalid request'], 400);
 		}
 
 		// Check if search is enabled, user has permission, and not a bot
 		if (!$this->config['load_search'] || !$this->auth->acl_get('u_search') || !empty($this->user->data['is_bot'])) {
-            return new JsonResponse(['error' => 'Search unavailable'], 403);
+            return $this->create_json_response(['error' => 'Search unavailable'], 403);
         }
 
+		// Rate limiting: check if the user has exceeded the allowed number of requests per minute
+		if ($this->is_rate_limited()) {
+			return $this->create_json_response(['error' => 'Rate limit exceeded'], 429);
+		}
+
+		// Get the search query from the request and validate its length
 		$query = trim((string) $this->request->variable('q', '', true));
 		$query_len = utf8_strlen($query);
 		if ($query_len < self::MIN_QUERY_LENGTH || $query_len > self::MAX_QUERY_LENGTH) {
-			return new JsonResponse([]);
+			return $this->create_json_response([]);
 		}
 
 		// Get list of allowed forums for current user
 		$allowed_forums = $this->get_allowed_forums();
 		if (empty($allowed_forums)) {
-			return new JsonResponse([]);
+			return $this->create_json_response([]);
 		}
 
 		$normalized_search = $this->normalize_search_string($query);
@@ -164,7 +228,7 @@ class ajax_search
 
 		$matched_topics = $this->get_topics($escaped_search, $visibility_sql);
 		if (empty($matched_topics)) {
-			return new JsonResponse([]);
+			return $this->create_json_response([]);
 		}
 
 		$track_topics = ((int) $this->user->data['user_id'] !== ANONYMOUS);
@@ -209,7 +273,7 @@ class ajax_search
 			];
 		}
 
-		return new JsonResponse($topics);
+		return $this->create_json_response($topics);
 	}
 
 	/**

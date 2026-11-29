@@ -438,8 +438,29 @@
 			},
 			signal: abortController.signal, // Pass the abort signal
 		})
-		.then(res => {
-			if (!res.ok) { throw new Error(`HTTP error ${res.status}`); }
+		.then(async res => {
+			const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+			// Check for HTTP errors and handle JSON error responses
+			if (!res.ok) {
+				let errMsg = `HTTP error ${res.status}`;
+				if (contentType === 'application/json') {
+					try {
+						// Attempt to parse JSON error message
+						const errData = await res.json();
+						if (errData && typeof errData.error === 'string') {
+							errMsg += `: ${errData.error}`;
+						}
+					} catch {
+						// Ignore malformed error JSON and keep the HTTP status message
+					}
+				}
+				throw new Error(errMsg);
+			}
+
+			if (contentType !== 'application/json') {
+				throw new Error(`Expected JSON response, got "${contentType || 'unknown'}" (HTTP ${res.status})`);
+			}
+
 			return res.json();
 		})
 		.then(data => {
@@ -465,6 +486,9 @@
 				console.log('Fetch aborted for query:', query);
 			} else {
 				console.error("Error fetching search results:", err);
+				if (version === currentVersion) {
+					hideResultsBox(); // Hide results box on error if this is the latest request
+				}
 			}
 		});
 	}
