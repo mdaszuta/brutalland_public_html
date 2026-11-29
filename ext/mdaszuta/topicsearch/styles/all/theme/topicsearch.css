@@ -56,6 +56,15 @@
 		#mm-search a.topic-forumtitle.unread {
 			color: #ee0000;
 		}
+		mark.posthilit:has(+ mark.posthilit) {
+		border-top-right-radius: 0;
+		border-bottom-right-radius: 0;
+		}
+
+		mark.posthilit + mark.posthilit {
+			border-top-left-radius: 0;
+			border-bottom-left-radius: 0;
+		}
         .autocomplete-item a {
             /*color: #0077cc;*/
             /*text-decoration: none;*/

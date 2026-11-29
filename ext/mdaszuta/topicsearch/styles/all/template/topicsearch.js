@@ -20,8 +20,8 @@
 	let langInitialized = false;
 
 	/**
-	 * Initialize language and normalization map from the script tag.
-	 * This is called once when the script loads to avoid repeated parsing.
+	 * Initialize language, config (ajaxUrl, rootPath), and normalization map from the script tag.
+	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
 	 * It sets up the `lang` object and `normalizationMap` for character normalization.
 	 * The normalization map is used to handle special character mappings (e.g., 'æ' -> 'ae').
 	 * It also extends the map with uppercase versions of single lowercase characters
@@ -49,7 +49,7 @@
 	/**
 	 * Extends shared normalization map with uppercase versions of single lowercase characters.
 	 * This allows matching uppercase characters in user queries against lowercase text.
-	 * For example, if 'a' maps to 'ae', it will also add 'A' -> 'Ae'.
+	 * For example, if 'æ' maps to 'ae', it will also add 'Æ' -> 'Ae'.
 	 * This is useful for case-insensitive matching of characters that have special mappings.
 	 */
 
@@ -82,7 +82,7 @@
 	function normalizeChar(ch) {
 		if (charCache.has(ch)) { return charCache.get(ch); }
 
-		const mapped = normalizationMap[ch] || ch;
+		const mapped = Object.prototype.hasOwnProperty.call(normalizationMap, ch) ? normalizationMap[ch] : ch;
 		const normalized = mapped.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 		charCache.set(ch, normalized);
 
@@ -92,9 +92,19 @@
 	/**
 	 * Check if a string contains only ASCII characters.
 	 */
-	
+
 	function isAscii(str) {
 		return /^[\x00-\x7F]*$/.test(str);
+	}
+
+	/**
+	 * Create a <mark> element safely using textContent (immune to XSS).
+	 */
+	function createHighlightMark(text, className) {
+		const mark = document.createElement('mark');
+		mark.className = className;
+		mark.textContent = text;
+		return mark;
 	}
 
 	/**
@@ -117,11 +127,17 @@
 	/**
 	 * Highlight query matches within a given text using fuzzy Unicode-aware matching.
 	 * Accepts a precomputed normalizedQuery and normalizedQueryOffsetMap for efficiency.
+	 * Returns a safe DocumentFragment (Text nodes + <mark> elements) to prevent XSS.
 	 */
 	function highlightMatch(text, query, normalizedQuery, normalizedQueryOffsetMap) {
-		if (!query) { return text; } // No query? Just return original text, nothing to highlight.
+		const highlightedText = document.createDocumentFragment();
 
-		let highlightedText = '';
+		if (!text) { return highlightedText; }
+		// No query (or normalizes to empty string)? Return original text as a safe Text node to avoid infinite loop.
+		if (!query || !normalizedQuery) {
+			highlightedText.appendChild(document.createTextNode(text));
+			return highlightedText;
+		}
 
 		if (isAscii(text) && isAscii(query)) {
 			const lowercaseText = text.toLowerCase();
@@ -131,12 +147,14 @@
 			while (start < text.length) {
 				const index = lowercaseText.indexOf(lowercaseQuery, start);
 				if (index === -1) {
-					highlightedText += text.slice(start); // no more matches – append the rest untouched
+					highlightedText.appendChild(document.createTextNode(text.slice(start))); // no more matches – append the rest untouched
 					break;
 				}
 
-				highlightedText += text.slice(start, index); // copy segment before the match
-				highlightedText += '<mark class="posthilit">' + text.slice(index, index + query.length) + '</mark>'; // wrap the matched segment
+				if (index > start) {
+					highlightedText.appendChild(document.createTextNode(text.slice(start, index))); // copy segment before the match
+				}
+				highlightedText.appendChild(createHighlightMark(text.slice(index, index + query.length), 'posthilit')); // wrap the matched segment
 				start = index + query.length; // move past this match
 			}
 			return highlightedText;
@@ -151,7 +169,7 @@
 			normalizedText += normalizedCharTmp;
 		}
 
-		// Identify match spans in normalizedText
+		// Identify match spans in normalizedText (safe: normalizedQuery.length > 0 checked above)
 		const matchSpans = [];
 		let position = 0;
 		while ((position = normalizedText.indexOf(normalizedQuery, position)) !== -1) {
@@ -159,17 +177,34 @@
 			position += normalizedQuery.length; // Move past this match
 		}
 
-		// If nothing matched, return the original text unmodified
-		if (!matchSpans.length) { return text; }
+		// If nothing matched, return the original text as a safe Text node
+		if (!matchSpans.length) {
+			highlightedText.appendChild(document.createTextNode(text));
+			return highlightedText;
+		}
 
 		/**
-		 * Iterate over the original text and highlight matches.
+		 * Iterate over the original text and group consecutive chars of the same highlight type.
 		 * For each character in the original text, we check if it overlaps with any match spans.
 		 * If it does, we determine if it's an exact match or a normalization match.
 		 * We then wrap the matched characters in <mark> tags for highlighting.
 		 * This allows us to handle both exact matches and normalization matches (e.g., 'æ' vs 'ae').
 		 */
 		let normalizedTextOffset = 0;
+		let buffer = '';
+		let currentType = null; // null, 'exact' or 'normalized'
+
+		const flushBuffer = () => {
+			if (!buffer) { return; }
+			if (currentType === 'exact') {
+				highlightedText.appendChild(createHighlightMark(buffer, 'posthilit'));
+			} else if (currentType === 'normalized') {
+				highlightedText.appendChild(createHighlightMark(buffer, 'posthilit marked-by-normalization'));
+			} else {
+				highlightedText.appendChild(document.createTextNode(buffer));
+			}
+			buffer = '';
+		};
 
 		for (let i = 0; i < text.length; i++) {
 			const originalChar = text[i];
@@ -199,20 +234,19 @@
 				if (highlightType) { break; }
 			}
 
-			if (highlightType === 'exact') {
-				highlightedText += `<mark class="posthilit">${originalChar}</mark>`;
-			} else if (highlightType === 'normalized') {
-				highlightedText += `<mark class="posthilit marked-by-normalization">${originalChar}</mark>`;
-			} else {
-				highlightedText += originalChar;
+			if (highlightType !== currentType) {
+				flushBuffer();
+				currentType = highlightType;
 			}
+			buffer += originalChar;
 		}
 
+		flushBuffer();
 		return highlightedText;
 	}
 
 	/**
-	 * Render the autocomplete results into the result box.
+	 * Render the autocomplete results into the result box using safe DOM APIs (no innerHTML).
 	 * Each result shows topic title and forum name.
 	 * This function is called after fetching results from the server or using cached data.
 	 * It handles the following:
@@ -222,7 +256,7 @@
 	 * - Iterates over the results, creating a new item for each topic
 	 * - Applies alternating row styles for better readability
 	 * - Highlights matches in topic titles using the `highlightMatch` function
-	 * - Sets up click handlers for navigating to topic and forum pages
+	 * - Sets up click handlers for navigating to topic and last post pages (while preserving native link clicks)
 	 * - Updates the result box visibility based on the number of results
 	 * - Announces the number of results to screen readers
 	 */
@@ -233,53 +267,106 @@
 		}
 
 		resetActiveIndex();
-		resultBox.innerHTML = ''; // Clear previous results
 
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
 		const normalizedQuery = Array.from(query).map(normalizeChar).join('');
 		const normalizedQueryOffsetMap = buildNormalizedQueryOffsetMap(query);
+		const rootPath = (typeof lang.rootPath === 'string' && lang.rootPath !== '') ? lang.rootPath : './';
 
 		results.forEach((topic, index) => {
+			const topicId = Number(topic.id);
+			const topicForumId = Number(topic.forum_id);
+			const lastPostId = Number(topic.topic_last_post_id);
+
+			if (!Number.isInteger(topicId) || !Number.isInteger(topicForumId) || !Number.isInteger(lastPostId)) { return; }
+
 			const item = document.createElement('div');
 			const rowClass = (index % 2 === 0) ? 'm-row2' : 'm-row1'; // Alternate row styling
-			const readClass = topic.unread ? 'unread' : 'read';
+			const isUnread = Boolean(topic.unread);
+			const readClass = isUnread ? 'unread' : 'read';
 
-			const topicUrl = topic.unread ? `./viewtopic.php?t=${topic.id}&amp;view=unread#unread` : `./viewtopic.php?t=${topic.id}`;
-			const forumUrl = `./viewforum.php?f=${topic.forum_id}`;
-			const lastPostUrl = `./viewtopic.php?p=${topic.topic_last_post_id}#p${topic.topic_last_post_id}`;
+			const topicUrl = isUnread
+				? `${rootPath}viewtopic.php?t=${topicId}&view=unread#unread`
+				: `${rootPath}viewtopic.php?t=${topicId}`;
+			const forumUrl = `${rootPath}viewforum.php?f=${topicForumId}`;
+			const lastPostUrl = `${rootPath}viewtopic.php?p=${lastPostId}#p${lastPostId}`;
 
-			const topicTooltip = topic.unread ? `${lang.viewNewestPost}` : `${lang.viewTopic}`;
-			const jumpToForumSmall = lang.jumpTo + " " + lang.forumSmall;
+			const topicTooltip = isUnread ? (lang.viewNewestPost || '') : (lang.viewTopic || '');
+			const jumpToForumSmall = `${lang.jumpTo || ''} ${lang.forumSmall || ''}`.trim();
 
 			item.className = `flex ${rowClass} m-list-all autocomplete-item`;
 
 			item.id = `autocomplete-item-${index}`;
 			item.setAttribute('role', 'option');
 			item.setAttribute('aria-selected', activeIndex === index ? 'true' : 'false');
-			item.setAttribute('data-index', index); // For keyboard navigation
+			item.setAttribute('data-index', String(index)); // For keyboard navigation
 
-			item.innerHTML = `
-				<div class="m-list-left" onclick="window.location.href='${topicUrl}'" title="${topicTooltip}">
-					<a href="${topicUrl}" tabindex="-1" class="flex topictitle ${readClass} m-list-left-top">
-						${highlightMatch(topic.title, query, normalizedQuery, normalizedQueryOffsetMap)}
-					</a>
-					<span class="flex meta m-list-left-bottom">
-						<a href="${forumUrl}" class="topic-forumtitle ${readClass}" title="${jumpToForumSmall}">${topic.forum}</a>
-					</span>
-				</div>
-				<span class="flex meta m-list-right lastpost" onclick="window.location.href='${lastPostUrl}'" title="${lang.goToLastPost}">
-					<div class="m-list-right-top"><a href="${lastPostUrl}"><i class="fa fa-fast-forward fa-lg"></i></a></div>
-					<div class="m-list-right-bottom"></div>
-				</span>
-			`;
+			// Left side: topic title + forum name
+			const leftDiv = document.createElement('div');
+			leftDiv.className = `m-list-left`;
+			leftDiv.title = topicTooltip;
+			leftDiv.addEventListener('click', (e) => {
+				if (e.target.closest('a')) { return; } // Let native link clicks (e.g. forum link, Ctrl+Click) work untouched
+				window.location.href = topicUrl;
+			});
+
+			const topicLink = document.createElement('a');
+			topicLink.href = topicUrl;
+			topicLink.tabIndex = -1;
+			topicLink.className = `flex topictitle ${readClass} m-list-left-top`;
+			topicLink.appendChild(highlightMatch(String(topic.title ?? ''), query, normalizedQuery, normalizedQueryOffsetMap));
+
+			const metaSpan = document.createElement('span');
+			metaSpan.className = 'flex meta m-list-left-bottom';
+
+			const forumLink = document.createElement('a');
+			forumLink.href = forumUrl;
+			forumLink.className = `topic-forumtitle ${readClass}`;
+			forumLink.title = jumpToForumSmall;
+			forumLink.textContent = String(topic.forum ?? '');
+
+			leftDiv.appendChild(topicLink);
+			leftDiv.appendChild(metaSpan);
+			metaSpan.appendChild(forumLink);
+
+			// Right side: go to last post
+			const rightSpan = document.createElement('span');
+			rightSpan.className = `flex meta m-list-right lastpost`;
+			rightSpan.title = lang.goToLastPost || '';
+			rightSpan.addEventListener('click', (e) => {
+				if (e.target.closest('a')) { return; }
+				window.location.href = lastPostUrl;
+			});
+
+			const rightTop = document.createElement('div');
+			rightTop.className = `m-list-right-top`;
+
+			const lastPostLink = document.createElement('a');
+			lastPostLink.href = lastPostUrl;
+
+			const lastPostIcon = document.createElement('i');
+			lastPostIcon.className = `fa fa-fast-forward fa-lg`;
+
+			rightTop.appendChild(lastPostLink);
+			lastPostLink.appendChild(lastPostIcon);
+
+			const rightBottom = document.createElement('div');
+			rightBottom.className = `m-list-right-bottom`;
+
+			rightSpan.appendChild(rightTop);
+			rightSpan.appendChild(rightBottom);
+
+			item.appendChild(leftDiv);
+			item.appendChild(rightSpan);
 
 			fragment.appendChild(item); // Append to fragment, not DOM
 		});
 
-		resultBox.appendChild(fragment); // Append to DOM once
+		resultBox.replaceChildren(fragment); // Clear previous results and append to DOM once
 
-		resultBox.style.display = results.length > 0 ? 'block' : 'none'; // Show or hide box
-		searchBox.setAttribute('aria-expanded', results.length > 0 ? 'true' : 'false');
+		const hasResults = resultBox.children.length > 0;
+		resultBox.style.display = hasResults ? 'block' : 'none'; // Show or hide box
+		searchBox.setAttribute('aria-expanded', hasResults ? 'true' : 'false');
 
 		// Announce results to screen readers
 		const statusBox = document.getElementById('autocomplete-status');
@@ -339,9 +426,13 @@
 
 		abortController = new AbortController();
 
-		const ajaxUrl = (typeof U_TOPICSEARCH_AJAX !== "undefined") ? U_TOPICSEARCH_AJAX : 'topicsearch/ajax';
+		const ajaxUrl = (typeof lang.ajaxUrl === 'string' && lang.ajaxUrl !== '')
+			? lang.ajaxUrl
+			: ((typeof U_TOPICSEARCH_AJAX !== "undefined") ? U_TOPICSEARCH_AJAX : 'topicsearch/ajax');
 
-		fetch(ajaxUrl + '?q=' + encodeURIComponent(query), {
+		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
+
+		fetch(ajaxUrl + ajaxUrlSeparator + 'q=' + encodeURIComponent(query), {
 			headers: {
 				'X-Requested-With': 'XMLHttpRequest'
 			},
@@ -357,7 +448,7 @@
 				return;
 			}
 
-			//  Only render if this is the latest version and check if query is still long enough before rendering:
+			// Only render if this is the latest version and check if query is still long enough before rendering:
 			if (version === currentVersion && searchBox.value.trim() === query && query.length >= MIN_QUERY_LENGTH) {
 				addToCache(query, data);
 				renderResults(data, query);
@@ -390,6 +481,10 @@
 		if (debounceTimer) { clearTimeout(debounceTimer); } // Clear previous timer
 
 		if (query.length < MIN_QUERY_LENGTH) {
+			if (abortController) {
+				abortController.abort();
+				abortController = null;
+			}
 			hideResultsBox();
 			return;
 		}
@@ -408,6 +503,16 @@
 	 * - Reset active index when input changes or search box is clicked
 	 */
 	searchBox.addEventListener('keydown', function (e) {
+		if (e.key === 'Escape') {
+			searchBox.value = '';
+			hideResultsBox();
+			resetActiveIndex();
+			if (debounceTimer) {
+				clearTimeout(debounceTimer);
+			}
+			return;
+		}
+
 		const items = resultBox.querySelectorAll('.autocomplete-item');
 		if (!items.length) { return; }
 
@@ -418,16 +523,9 @@
 				: (activeIndex - 1 + items.length) % items.length;
 			updateActive(items);
 		} else if (e.key === 'Enter' && activeIndex >= 0) {
-				e.preventDefault();
-				const link = items[activeIndex]?.querySelector('a');
-				if (link) { window.location.href = link.href; }
-		} else if (e.key === 'Escape') {
-				searchBox.value = '';
-				hideResultsBox();
-				resetActiveIndex();
-				if (debounceTimer) {
-					clearTimeout(debounceTimer);
-				}
+			e.preventDefault();
+			const link = items[activeIndex]?.querySelector('a');
+			if (link) { window.location.href = link.href; }
 		}
 	});
 
@@ -443,7 +541,7 @@
 	 * It also updates ARIA attributes to improve accessibility for screen readers.
 	 */
 	function updateActive(items) {
-		items.forEach((item, index) => {
+		items.forEach((item) => {
 			item.classList.remove('active');
 			item.setAttribute('aria-selected', 'false');
 		});
