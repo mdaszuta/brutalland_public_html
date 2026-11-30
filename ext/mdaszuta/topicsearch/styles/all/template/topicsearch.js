@@ -410,6 +410,10 @@
 		const version = ++currentVersion; // Bump version for every new query
 		const startTime = performance.now();
 
+		if (abortController) {
+			abortController.abort(); // Abort previous fetch if still ongoing
+		}
+
 		if (cache.has(query)) {
 			if (query.length >= MIN_QUERY_LENGTH) {
 				renderResults(cache.get(query), query);
@@ -420,15 +424,11 @@
 			return;
 		}
 
-		if (abortController) {
-			abortController.abort(); // Abort previous fetch if still ongoing
-		}
-
 		abortController = new AbortController();
 
 		const ajaxUrl = (typeof lang.ajaxUrl === 'string' && lang.ajaxUrl !== '')
 			? lang.ajaxUrl
-			: ((typeof U_TOPICSEARCH_AJAX !== "undefined") ? U_TOPICSEARCH_AJAX : 'topicsearch/ajax');
+			: 'topicsearch/ajax';
 
 		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
 
