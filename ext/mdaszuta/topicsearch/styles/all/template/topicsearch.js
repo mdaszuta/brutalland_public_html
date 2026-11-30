@@ -464,8 +464,12 @@
 			return res.json();
 		})
 		.then(data => {
+			// Validate that the response is an array of results
 			if (!Array.isArray(data)) {
 				console.warn("Unexpected search result format", data);
+				if (version === currentVersion) {
+					hideResultsBox();
+				}
 				return;
 			}
 
