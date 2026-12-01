@@ -9,7 +9,7 @@
 	const resultBox = document.getElementById('autocomplete');			// The container where autocomplete results are displayed
 	let activeIndex = -1;												// Tracks the currently highlighted result for keyboard navigation
 
-	if (!searchBox || !resultBox) { return; }
+	if ( !searchBox || !resultBox ) return;
 
 	// Set ARIA attributes for accessibility
 	searchBox.setAttribute('aria-controls', resultBox.id);
@@ -29,13 +29,13 @@
 	 */
 
 	function initLangAndNormalization() {
-		if (langInitialized) { return; } // Already initialized
+		if ( langInitialized ) return; // Already initialized
 
 		lang = {};
 		normalizationMap = {};
 		try {
 			const langScript = document.getElementById('topicsearch-lang');
-			if (langScript) {
+			if ( langScript ) {
 				lang = JSON.parse(langScript.textContent);
 				normalizationMap = lang.normalizationMap || {};
 				extendNormalizationMapWithUppercase(normalizationMap);
@@ -56,10 +56,10 @@
 	function extendNormalizationMapWithUppercase(map) {
 		for (const [key, value] of Object.entries(map)) {
 			// Only single lowercase keys without uppercase counterpart
-			if (key.length === 1 && key !== key.toUpperCase()) {
+			if ( key.length === 1 && key !== key.toUpperCase() ) {
 				const uppercaseKey = key.toUpperCase();
 				// Only add if not already present
-				if (!(uppercaseKey in map)) {
+				if ( !(uppercaseKey in map) ) {
 					// Capitalize the first letter of the replacement string
 					const uppercaseValue = value.length > 0
 						? value[0].toUpperCase() + value.slice(1)
@@ -80,7 +80,7 @@
 	const charCache = new Map();
 
 	function normalizeChar(ch) {
-		if (charCache.has(ch)) { return charCache.get(ch); }
+		if ( charCache.has(ch) ) { return charCache.get(ch); }
 
 		const mapped = Object.prototype.hasOwnProperty.call(normalizationMap, ch) ? normalizationMap[ch] : ch;
 		const normalized = mapped.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -132,26 +132,26 @@
 	function highlightMatch(text, query, normalizedQuery, normalizedQueryOffsetMap) {
 		const highlightedText = document.createDocumentFragment();
 
-		if (!text) { return highlightedText; }
+		if ( !text ) { return highlightedText; }
 		// No query (or normalizes to empty string)? Return original text as a safe Text node to avoid infinite loop.
-		if (!query || !normalizedQuery) {
+		if ( !query || !normalizedQuery ) {
 			highlightedText.appendChild(document.createTextNode(text));
 			return highlightedText;
 		}
 
-		if (isAscii(text) && isAscii(query)) {
+		if ( isAscii(text) && isAscii(query) ) {
 			const lowercaseText = text.toLowerCase();
 			const lowercaseQuery = query.toLowerCase();
 			let start = 0;
 
 			while (start < text.length) {
 				const index = lowercaseText.indexOf(lowercaseQuery, start);
-				if (index === -1) {
+				if ( index === -1 ) {
 					highlightedText.appendChild(document.createTextNode(text.slice(start))); // no more matches – append the rest untouched
 					break;
 				}
 
-				if (index > start) {
+				if ( index > start ) {
 					highlightedText.appendChild(document.createTextNode(text.slice(start, index))); // copy segment before the match
 				}
 				highlightedText.appendChild(createHighlightMark(text.slice(index, index + query.length), 'posthilit')); // wrap the matched segment
@@ -178,7 +178,7 @@
 		}
 
 		// If nothing matched, return the original text as a safe Text node
-		if (!matchSpans.length) {
+		if ( !matchSpans.length ) {
 			highlightedText.appendChild(document.createTextNode(text));
 			return highlightedText;
 		}
@@ -195,10 +195,11 @@
 		let currentType = null; // null, 'exact' or 'normalized'
 
 		const flushBuffer = () => {
-			if (!buffer) { return; }
-			if (currentType === 'exact') {
+			if ( !buffer ) return;
+
+			if ( currentType === 'exact' ) {
 				highlightedText.appendChild(createHighlightMark(buffer, 'posthilit'));
-			} else if (currentType === 'normalized') {
+			} else if ( currentType === 'normalized' ) {
 				highlightedText.appendChild(createHighlightMark(buffer, 'posthilit marked-by-normalization'));
 			} else {
 				highlightedText.appendChild(document.createTextNode(buffer));
@@ -221,20 +222,17 @@
 				for (let normalizedTextPosition = overlapStart; normalizedTextPosition < overlapEnd; normalizedTextPosition++) {
 					const normalizedQueryPosition = normalizedTextPosition - matchStart;
 					const queryIndex = normalizedQueryOffsetMap[normalizedQueryPosition];
-					if (
-						(queryIndex >= 0 && queryIndex < query.length) &&
-						(originalChar === query[queryIndex] || originalChar.toLowerCase() === query[queryIndex].toLowerCase())
-					) {
+					if ( (queryIndex >= 0 && queryIndex < query.length)	&& (originalChar === query[queryIndex] || originalChar.toLowerCase() === query[queryIndex].toLowerCase()) ) {
 						highlightType = 'exact';
 						break;
 					} else {
 						highlightType = 'normalized'; // It's a normalization match (e.g., 'æ' vs 'ae')
 					}
 				}
-				if (highlightType) { break; }
+				if ( highlightType ) break;
 			}
 
-			if (highlightType !== currentType) {
+			if ( highlightType !== currentType ) {
 				flushBuffer();
 				currentType = highlightType;
 			}
@@ -261,7 +259,7 @@
 	 * - Announces the number of results to screen readers
 	 */
 	function renderResults(results, query) {
-		if (!Array.isArray(results)) {
+		if ( !Array.isArray(results) ) {
 			console.warn("Unexpected data format from server:", results);
 			return;
 		}
@@ -278,7 +276,7 @@
 			const topicForumId = Number(topic.forum_id);
 			const lastPostId = Number(topic.topic_last_post_id);
 
-			if (!Number.isInteger(topicId) || !Number.isInteger(topicForumId) || !Number.isInteger(lastPostId)) { return; }
+			if ( !Number.isInteger(topicId) || !Number.isInteger(topicForumId) || !Number.isInteger(lastPostId) ) return;
 
 			const item = document.createElement('div');
 			const rowClass = (index % 2 === 0) ? 'm-row2' : 'm-row1'; // Alternate row styling
@@ -306,7 +304,8 @@
 			leftDiv.className = `m-list-left`;
 			leftDiv.title = topicTooltip;
 			leftDiv.addEventListener('click', (e) => {
-				if (e.target.closest('a')) { return; } // Let native link clicks (e.g. forum link, Ctrl+Click) work untouched
+				if ( e.target.closest('a') ) return; // Let native link clicks (e.g. forum link, Ctrl+Click) work untouched
+
 				window.location.href = topicUrl;
 			});
 
@@ -334,7 +333,8 @@
 			rightSpan.className = `flex meta m-list-right lastpost`;
 			rightSpan.title = lang.goToLastPost || '';
 			rightSpan.addEventListener('click', (e) => {
-				if (e.target.closest('a')) { return; }
+				if ( e.target.closest('a') ) return;
+
 				window.location.href = lastPostUrl;
 			});
 
@@ -370,7 +370,7 @@
 
 		// Announce results to screen readers
 		const statusBox = document.getElementById('autocomplete-status');
-		if (statusBox) {
+		if ( statusBox ) {
 			const topTitle = results[0]?.title ?? '';
 			statusBox.textContent =
 				results.length === 0 ? 'No topics found.'
@@ -387,7 +387,7 @@
 	 */
 	function getFromCache(query) {
 		const cacheKey = query.toLowerCase();
-		if (!cache.has(cacheKey)) { return undefined; }
+		if ( !cache.has(cacheKey) ) { return undefined; }
 
 		const results = cache.get(cacheKey);
 		cache.delete(cacheKey);
@@ -402,11 +402,11 @@
 	 */
 	function addToCache(query, results) {
 		const cacheKey = query.toLowerCase();
-		if (cache.has(cacheKey)) {
+		if ( cache.has(cacheKey) ) {
 			cache.delete(cacheKey);
 		}
 		cache.set(cacheKey, results);
-		if (cache.size > MAX_CACHE_ENTRIES) {
+		if ( cache.size > MAX_CACHE_ENTRIES ) {
 			const firstKey = cache.keys().next().value;
 			cache.delete(firstKey); // Evict the least recently used cached query
 		}
@@ -428,15 +428,15 @@
 		const startTime = performance.now();
 
 		// Abort any previous fetch request
-		if (abortController) {
+		if ( abortController ) {
 			abortController.abort();
 			abortController = null;
 		}
 
 		// Check cache first and render results if available, skipping the AJAX request
 		const cachedResults = getFromCache(query);
-		if (cachedResults !== undefined) {
-			if (query.length >= MIN_QUERY_LENGTH) {
+		if ( cachedResults !== undefined ) {
+			if ( query.length >= MIN_QUERY_LENGTH ) {
 				renderResults(cachedResults, query);
 			} else {
 				hideResultsBox();
@@ -464,14 +464,14 @@
 		})
 		.then(async res => {
 			const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-			// Check for HTTP errors and handle JSON error responses
-			if (!res.ok) {
+			// Handle HTTP errors and attempt to parse JSON error messages if available
+			if ( !res.ok ) {
 				let errMsg = `HTTP error ${res.status}`;
-				if (contentType === 'application/json') {
+				if ( contentType === 'application/json' ) {
 					try {
 						// Attempt to parse JSON error message
 						const errData = await res.json();
-						if (errData && typeof errData.error === 'string') {
+						if ( errData && typeof errData.error === 'string' ) {
 							errMsg += `: ${errData.error}`;
 						}
 					} catch {
@@ -481,7 +481,7 @@
 				throw new Error(errMsg);
 			}
 
-			if (contentType !== 'application/json') {
+			if ( contentType !== 'application/json' ) {
 				throw new Error(`Expected JSON response, got "${contentType || 'unknown'}" (HTTP ${res.status})`);
 			}
 
@@ -489,32 +489,32 @@
 		})
 		.then(data => {
 			// Validate that the response is an array of results
-			if (!Array.isArray(data)) {
+			if ( !Array.isArray(data) ) {
 				console.warn("Unexpected search result format", data);
-				if (version === currentVersion) {
+				if ( version === currentVersion ) {
 					hideResultsBox();
 				}
 				return;
 			}
 
 			// Only render if this is the latest version and check if query is still long enough before rendering:
-			if (version === currentVersion && searchBox.value.trim() === query && query.length >= MIN_QUERY_LENGTH) {
+			if ( version === currentVersion && searchBox.value.trim() === query && query.length >= MIN_QUERY_LENGTH ) {
 				addToCache(query, data);
 				renderResults(data, query);
 				console.log(`(ajax) Fetch + render: ${performance.now() - startTime} ms`);
 			} else {
 				console.log(`Ignored stale or invalid result for query: ${query}`);
-				if (searchBox.value.trim().length < MIN_QUERY_LENGTH) {
+				if ( searchBox.value.trim().length < MIN_QUERY_LENGTH ) {
 					hideResultsBox();
 				}
 			}
 		})
 		.catch(err => {
-			if (err.name === 'AbortError') {
+			if ( err.name === 'AbortError' ) {
 				console.log('Fetch aborted for query:', query);
 			} else {
 				console.error("Error fetching search results:", err);
-				if (version === currentVersion) {
+				if ( version === currentVersion ) {
 					hideResultsBox(); // Hide results box on error if this is the latest request
 				}
 			}
@@ -530,10 +530,10 @@
 	searchBox.addEventListener('input', function () {
 		const query = this.value.trim();
 
-		if (debounceTimer) { clearTimeout(debounceTimer); } // Clear previous timer
+		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
-		if (query.length < MIN_QUERY_LENGTH) {
-			if (abortController) {
+		if ( query.length < MIN_QUERY_LENGTH ) {
+			if ( abortController ) {
 				abortController.abort();
 				abortController = null;
 			}
@@ -555,14 +555,14 @@
 	 * - Reset active index when input changes or search box is clicked
 	 */
 	searchBox.addEventListener('keydown', function (e) {
-		if (e.key === 'Escape') {
+		if ( e.key === 'Escape' ) {
 			this.value = '';
 			hideResultsBox();
 			resetActiveIndex();
 
-			if (debounceTimer) { clearTimeout(debounceTimer); } // Clear previous timer
+			if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
-			if (abortController) {
+			if ( abortController ) {
 				abortController.abort();
 				abortController = null;
 			}
@@ -571,18 +571,18 @@
 		}
 
 		const items = resultBox.querySelectorAll('.autocomplete-item');
-		if (!items.length) { return; }
+		if ( !items.length ) return;
 
-		if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && resultBox.style.display !== 'none') {
+		if ( (e.key === 'ArrowDown' || e.key === 'ArrowUp') && resultBox.style.display !== 'none' ) {
 			e.preventDefault();
 			activeIndex = (e.key === 'ArrowDown')
 				? (activeIndex + 1) % items.length
 				: (activeIndex - 1 + items.length) % items.length;
 			updateActive(items);
-		} else if (e.key === 'Enter' && activeIndex >= 0) {
+		} else if ( e.key === 'Enter' && activeIndex >= 0 ) {
 			e.preventDefault();
 			const link = items[activeIndex]?.querySelector('a');
-			if (link) { window.location.href = link.href; }
+			if ( link ) { window.location.href = link.href; }
 		}
 	});
 
@@ -592,9 +592,9 @@
 	 */
 	searchBox.addEventListener('focus', function () {
 		const query = this.value.trim();
-		if (query.length >= MIN_QUERY_LENGTH) {
+		if ( query.length >= MIN_QUERY_LENGTH ) {
 			const cachedResults = getFromCache(query);
-			if (cachedResults !== undefined) {
+			if ( cachedResults !== undefined ) {
 				renderResults(cachedResults, query);
 			}
 		}
@@ -616,7 +616,7 @@
 			item.classList.remove('active');
 			item.setAttribute('aria-selected', 'false');
 		});
-		if (activeIndex >= 0 && items[activeIndex]) {
+		if ( activeIndex >= 0 && items[activeIndex] ) {
 			const activeItem = items[activeIndex];
 			activeItem.classList.add('active');
 			activeItem.setAttribute('aria-selected', 'true');
@@ -653,9 +653,9 @@
 	 * It also ensures that the results box does not remain open when the user clicks elsewhere on the page.
 	 */
 	document.addEventListener('click', (e) => {
-		if (!resultBox.contains(e.target) && e.target !== searchBox) {
+		if ( !resultBox.contains(e.target) && e.target !== searchBox ) {
 			hideResultsBox();
-			if (debounceTimer) { clearTimeout(debounceTimer); }
+			if ( debounceTimer ) { clearTimeout(debounceTimer); }
 		}
 	});
 
