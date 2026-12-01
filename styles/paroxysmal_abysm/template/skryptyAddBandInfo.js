@@ -509,7 +509,7 @@ function checkForBandcampLinks(output) {
 function alignImages(output) {
 	"use strict";
 
-	if ( !output || typeof output.value !== "string" ) { return; }
+	if ( !output || typeof output.value !== "string" ) return;
 
 	let messageValue = output.value;
 

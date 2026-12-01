@@ -33,18 +33,18 @@
     scrollIfAnchor: function(href, pushToHistory) {
       var match, anchorOffset;
 
-      if(!this.ANCHOR_REGEX.test(href)) {
+      if ( !this.ANCHOR_REGEX.test(href) ) {
         return false;
       }
 
       match = document.getElementById(href.slice(1));
 
-      if(match) {
+      if ( match ) {
         anchorOffset = $(match).offset().top - this.getFixedOffset();
         $('html, body').animate({ scrollTop: anchorOffset});
 
         // Add the state to history as-per normal anchor links
-        if(HISTORY_SUPPORT && pushToHistory) {
+        if ( HISTORY_SUPPORT && pushToHistory ) {
           history.pushState({}, document.title, location.pathname + href);
         }
       }
@@ -56,7 +56,7 @@
      * Attempt to scroll to the current location's hash.
      */
     scrollToCurrent: function(e) { 
-      if(this.scrollIfAnchor(window.location.hash) && e) {
+      if ( this.scrollIfAnchor(window.location.hash) && e ) {
       	e.preventDefault();
       }
     },
@@ -67,7 +67,7 @@
     delegateAnchors: function(e) {
       var elem = e.target;
 
-      if(this.scrollIfAnchor(elem.getAttribute('href'), true)) {
+      if ( this.scrollIfAnchor(elem.getAttribute('href'), true) ) {
 	  	/*console.log('e: ' + JSON.stringify(e));
 		console.log('target: ' + e.target);
 		console.log("elem.getAttribute('href') " + elem.getAttribute('href'));*/
@@ -177,7 +177,7 @@ $(document).ready(function(){
 	 */
 	
 	$("#mm-topics, #search-box-icon").on("click", function(event) {
-		if( $("#phpbb").hasClass("hastouch") ) {
+		if ( $("#phpbb").hasClass("hastouch") ) {
 			let clickedIcon = $(this);
 			let clicks = clickedIcon.data("clicks");
 
@@ -195,7 +195,7 @@ $(document).ready(function(){
 	});
 	
 	$("#search-box-hide").on("click", function() {
-		if( $("#phpbb").hasClass("hastouch") ) {
+		if ( $("#phpbb").hasClass("hastouch") ) {
 			$("#search-box-icon").data("clicks", false);
 			/*console.log("clicks searchboxa: " + $("#search-box-icon").data("clicks"));*/
 		}
@@ -221,8 +221,8 @@ $(document).ready(function(){
 		 * if vw <= 860px - calculate input width based on viewport width
 		 * if vw > 860px - width defined as desktopSearchInputboxWidth variable
 		 */
-		if( searchInputbox.outerWidth() != 0 ) {
-			if( windowWidth <= searchBreakpoint ) {
+		if ( searchInputbox.outerWidth() != 0 ) {
+			if ( windowWidth <= searchBreakpoint ) {
 				let tmpSearchInputboxWidth = $("#mm-search").outerWidth() - parseFloat(searchInputbox.css("margin-left"));
 				searchInputbox.css("width", tmpSearchInputboxWidth + "px");
 			}
