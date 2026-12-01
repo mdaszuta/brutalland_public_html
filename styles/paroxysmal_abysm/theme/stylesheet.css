@@ -1214,6 +1214,7 @@ dd.lastpost > span {
 /* Change cursor on hover to pointer */
 
 *[onclick^="window.location.href"],
+*[data-href],
 .fa-search,
 #search-box-hide,
 .menu-root,

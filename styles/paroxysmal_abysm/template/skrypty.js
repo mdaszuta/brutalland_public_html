@@ -342,6 +342,72 @@ $(document).ready(function(){
 	
 });
 
+/** GLOBAL DATA-HREF CLICK HANDLER
+ * Makes any element with data-href="..." clickable across the entire forum,
+ * without interfering with native interactive children or text selection.
+ */
+document.addEventListener("click", (e) => {
+	// Fast exit: 99% of clicks outside [data-href] stop right here (~2 µs)
+	const clickable = e.target.closest?.("[data-href]");
+	if ( !clickable || !clickable.dataset.href ) return;
+
+	// Ignore clicks on native interactive elements inside the clickable container
+	if ( e.target.closest("a, button, input, select, textarea, label") ) return;
+
+	// Ignore if user is highlighting/copying text inside the row
+	if ( window.getSelection()?.toString() ) return;
+
+	// Support Ctrl+Click / Cmd+Click to open in a new tab like a real link
+	if ( e.ctrlKey || e.metaKey ) {
+		window.open(clickable.dataset.href, "_blank", "noopener");
+	} else {
+		window.location.href = clickable.dataset.href;
+	}
+});
+
+/** LAZY-INJECT LAST POSTS FROM <template>
+ * Moves pre-rendered Top Five topics from #last-posts-template into #last-posts-list
+ * after a 150ms hover intent delay on #mm-last-posts .menu-root, or immediately on click/focus.
+ */
+document.addEventListener("DOMContentLoaded", () => {
+	"use strict";
+
+	const trigger = document.querySelector("#mm-last-posts .menu-root");
+	const container = document.getElementById("last-posts-list");
+	const template = document.getElementById("last-posts-template");
+
+	if ( !trigger || !container || !template ) return;
+
+	let loaded = false;
+	let hoverTimer = null;
+
+	const loadLastPosts = () => {
+		if ( loaded ) return;
+
+		loaded = true;
+		clearTimeout(hoverTimer);
+
+		container.appendChild(template.content);
+		template.remove();
+	};
+
+	// 150ms hover intent delay (cancelled if mouse leaves early)
+	trigger.addEventListener("mouseenter", () => {
+		if ( loaded ) return;
+
+		clearTimeout(hoverTimer);
+		hoverTimer = setTimeout(loadLastPosts, 150);
+	});
+
+	trigger.addEventListener("mouseleave", () => {
+		clearTimeout(hoverTimer);
+	});
+
+	// Immediate load on click or keyboard focus (avoids 150ms empty flash on mobile/touch)
+	trigger.addEventListener("click", loadLastPosts, { once: true });
+	trigger.addEventListener("focusin", loadLastPosts, { once: true });
+});
+
 /** PROGRESS CURSOR HANDLING
  * Adds or removes a CSS class to signal that a function is in progress by changing mouse cursor.
  */

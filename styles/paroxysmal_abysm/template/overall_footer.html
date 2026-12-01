@@ -100,48 +100,28 @@
 
 <script src="{T_TEMPLATE_PATH}/skrypty.js?assets_version={T_ASSETS_VERSION}"></script>
 
-<script>
-$(document).ready(function(){
-
-	let timeoutId = 0;
-
-	$("#mm-last-posts .menu-root").on('mouseenter click', function() {
-		let lastPostsList = document.getElementById('last-posts-list').innerHTML;
-
-		timeoutId = setTimeout( function(){
-			console.log("timoutowane");
-			if(lastPostsList == ''){
-				lastPostsList = `{% for top_five_topic in loops.top_five_topic %}
-									{% if top_five_topic.NO_TOPIC_TITLE%}
-										{{ top_five_topic.NO_TOPIC_TITLE }}
-									{% else %}
-										<div class="flex {{ top_five_topic.S_ROW_COUNT is odd ? 'm-row1' : 'm-row2' }} m-list-all">
-											<div class="m-list-left" onclick="window.location.href='{{ top_five_topic.U_TOPIC }}'" title="{{ top_five_topic.S_UNREAD ? lang('VIEW_NEWEST_POST') : lang('GOTO_LAST_POST') }}">
-												<a href="{{ top_five_topic.U_TOPIC }}" class="flex topictitle{{ top_five_topic.S_UNREAD ? ' unread' : ' read' }} m-list-left-top">
-													{{ top_five_topic.TOPIC_TITLE }}
-												</a>
-												<span class="flex meta m-list-left-bottom"><a href="{{ top_five_topic.U_FORUM }}" class="topic-forumtitle{{ top_five_topic.S_UNREAD ? ' unread' : ' read' }}" title="{{ lang('JUMP_TO') ~ ' ' ~ lang('FORUM_SMALL') }}">{{ top_five_topic.FORUM_NAME }}</a></span>
-											</div>
-											<span class="flex meta m-list-right" onclick="window.location.href='{{ top_five_topic.U_TOPIC_LAST_POST }}'" title="{{ lang('GOTO_LAST_POST') }}">
-												<div class="m-list-right-top">{{ top_five_topic.USERNAME_FULL }}</div>
-												<div class="m-list-right-bottom">{{ top_five_topic.LAST_TOPIC_TIME }}</div>
-											</span>
-										</div>
-									{% endif %}
-								{% endfor %}`;
-
-				document.getElementById('last-posts-list').innerHTML = lastPostsList;
-				console.log("loaded");
-			}
-		} , 150);
-
-	}).on('mouseup mouseleave', function() {
-		clearTimeout(timeoutId);
-	});
-
-});
-
-</script>
+{% if not S_IS_BOT and loops.top_five_topic %}
+<template id="last-posts-template">
+	{% for top_five_topic in loops.top_five_topic %}
+		{% if top_five_topic.NO_TOPIC_TITLE %}
+			{{ top_five_topic.NO_TOPIC_TITLE }}
+		{% else %}
+			<div class="flex {{ top_five_topic.S_ROW_COUNT is odd ? 'm-row1' : 'm-row2' }} m-list-all">
+				<div class="m-list-left" data-href="{{ top_five_topic.U_TOPIC }}" title="{{ top_five_topic.S_UNREAD ? lang('VIEW_NEWEST_POST') : lang('GOTO_LAST_POST') }}">
+					<a href="{{ top_five_topic.U_TOPIC }}" class="flex topictitle{{ top_five_topic.S_UNREAD ? ' unread' : ' read' }} m-list-left-top">
+						{{ top_five_topic.TOPIC_TITLE }}
+					</a>
+					<span class="flex meta m-list-left-bottom"><a href="{{ top_five_topic.U_FORUM }}" class="topic-forumtitle{{ top_five_topic.S_UNREAD ? ' unread' : ' read' }}" title="{{ lang('JUMP_TO') ~ ' ' ~ lang('FORUM_SMALL') }}">{{ top_five_topic.FORUM_NAME }}</a></span>
+				</div>
+				<span class="flex meta m-list-right" data-href="{{ top_five_topic.U_TOPIC_LAST_POST }}" title="{{ lang('GOTO_LAST_POST') }}">
+					<div class="m-list-right-top">{{ top_five_topic.USERNAME_FULL }}</div>
+					<div class="m-list-right-bottom">{{ top_five_topic.LAST_TOPIC_TIME }}</div>
+				</span>
+			</div>
+		{% endif %}
+	{% endfor %}
+</template>
+{% endif %}
 
 <!-- IF S_COOKIE_NOTICE -->
 	<script src="{T_ASSETS_PATH}/cookieconsent/cookieconsent.min.js?assets_version={T_ASSETS_VERSION}"></script>
