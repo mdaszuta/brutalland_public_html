@@ -427,11 +427,13 @@
 		const version = ++currentVersion; // Bump version for every new query
 		const startTime = performance.now();
 
+		// Abort any previous fetch request
 		if (abortController) {
-			abortController.abort(); // Abort previous fetch if still ongoing
+			abortController.abort();
 			abortController = null;
 		}
 
+		// Check cache first and render results if available, skipping the AJAX request
 		const cachedResults = getFromCache(query);
 		if (cachedResults !== undefined) {
 			if (query.length >= MIN_QUERY_LENGTH) {
@@ -445,12 +447,15 @@
 
 		abortController = new AbortController();
 
+		// Determine the AJAX URL from the lang object or use a default
 		const ajaxUrl = (typeof lang.ajaxUrl === 'string' && lang.ajaxUrl !== '')
 			? lang.ajaxUrl
 			: 'topicsearch/ajax';
 
+		// Determine the correct separator for query parameters based on whether the URL already has a '?'
 		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
 
+		// Make the AJAX request to fetch results with proper headers and abort signal
 		fetch(ajaxUrl + ajaxUrlSeparator + 'q=' + encodeURIComponent(query), {
 			headers: {
 				'X-Requested-With': 'XMLHttpRequest'
