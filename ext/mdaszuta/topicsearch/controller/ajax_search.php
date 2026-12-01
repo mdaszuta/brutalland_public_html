@@ -114,19 +114,23 @@ class ajax_search
 
 	/**
 	 * Get the list of allowed forums for the current user.
-	 * It retrieves the allowed forums from the auth system and returns the list.
+	 * It retrieves the allowed forums based on the user's read and search permissions, and excludes any password-protected forums.
 	 * @return array<int> List of forum IDs that the user can read
 	 */
 	private function get_allowed_forums(): array
 	{
-		$allowed = array_keys($this->auth->acl_getf('f_read', true));
+		$readable   = array_keys($this->auth->acl_getf('f_read', true));
+		$searchable = array_keys($this->auth->acl_getf('f_search', true));
+		$allowed    = array_intersect($readable, $searchable);
+
+		if (empty($allowed)) { return []; }
+
 		$passworded = $this->user->get_passworded_forums();
+		if (!empty($passworded)) {
+			$allowed = array_diff($allowed, $passworded);
+		}
 
-        if (!empty($passworded)) {
-            $allowed = array_diff($allowed, $passworded);
-        }
-
-        return array_values(array_map('intval', $allowed));
+		return array_values(array_map('intval', $allowed));
 	}
 
 	/**
@@ -289,7 +293,7 @@ class ajax_search
 	{
 		$sql = $this->build_search_query($escaped_search, $visibility_sql);
 
-		$result = $this->db->sql_query($sql);
+		$result = $this->db->sql_query_limit($sql, self::MAX_RESULTS);
 		$topic_rows = $this->db->sql_fetchrowset($result);
 		$this->db->sql_freeresult($result);
 
@@ -343,7 +347,6 @@ class ajax_search
 					ELSE 2
 				END,
 				sub.topic_title ASC
-			LIMIT " . self::MAX_RESULTS . "
 		";
 	}
 

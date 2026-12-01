@@ -379,19 +379,36 @@
 		}
 	}
 
-	// Simple in-memory cache using Map to preserve insertion order
+	// Simple in-memory LRU cache using Map to preserve insertion/access order (case-insensitive keys)
 	const cache = new Map();
 
 	/**
-	 * Add a query and its result set to the cache.
-	 * If the cache exceeds the maximum size, evict the oldest entry.
+	 * Retrieve cached results for a query (case-insensitive) and refresh its LRU position.
+	 */
+	function getFromCache(query) {
+		const cacheKey = query.toLowerCase();
+		if (!cache.has(cacheKey)) { return undefined; }
+
+		const results = cache.get(cacheKey);
+		cache.delete(cacheKey);
+		cache.set(cacheKey, results); // Mark as most recently used
+		return results;
+	}
+
+	/**
+	 * Add a query and its result set to the cache (case-insensitive).
+	 * If the cache exceeds the maximum size, evict the least recently used entry.
 	 * This keeps the cache size manageable and ensures we don't use too much memory.
 	 */
 	function addToCache(query, results) {
-		cache.set(query, results);
+		const cacheKey = query.toLowerCase();
+		if (cache.has(cacheKey)) {
+			cache.delete(cacheKey);
+		}
+		cache.set(cacheKey, results);
 		if (cache.size > MAX_CACHE_ENTRIES) {
 			const firstKey = cache.keys().next().value;
-			cache.delete(firstKey); // Evict the oldest cached query
+			cache.delete(firstKey); // Evict the least recently used cached query
 		}
 	}
 
@@ -412,11 +429,13 @@
 
 		if (abortController) {
 			abortController.abort(); // Abort previous fetch if still ongoing
+			abortController = null;
 		}
 
-		if (cache.has(query)) {
+		const cachedResults = getFromCache(query);
+		if (cachedResults !== undefined) {
 			if (query.length >= MIN_QUERY_LENGTH) {
-				renderResults(cache.get(query), query);
+				renderResults(cachedResults, query);
 			} else {
 				hideResultsBox();
 			}
@@ -568,8 +587,11 @@
 	 */
 	searchBox.addEventListener('focus', function () {
 		const query = this.value.trim();
-		if (query.length >= MIN_QUERY_LENGTH && cache.has(query)) {
-			renderResults(cache.get(query), query);
+		if (query.length >= MIN_QUERY_LENGTH) {
+			const cachedResults = getFromCache(query);
+			if (cachedResults !== undefined) {
+				renderResults(cachedResults, query);
+			}
 		}
 	});
 
