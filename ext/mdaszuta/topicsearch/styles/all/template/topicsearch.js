@@ -38,36 +38,11 @@
 			if ( langScript ) {
 				lang = JSON.parse(langScript.textContent);
 				normalizationMap = lang.normalizationMap || {};
-				extendNormalizationMapWithUppercase(normalizationMap);
 			}
 		} catch (e) {
 			console.warn('Failed to parse topic search language and normalization map JSON:', e);
 		}
 		langInitialized = true;
-	}
-
-	/**
-	 * Extends shared normalization map with uppercase versions of single lowercase characters.
-	 * This allows matching uppercase characters in user queries against lowercase text.
-	 * For example, if 'æ' maps to 'ae', it will also add 'Æ' -> 'Ae'.
-	 * This is useful for case-insensitive matching of characters that have special mappings.
-	 */
-
-	function extendNormalizationMapWithUppercase(map) {
-		for (const [key, value] of Object.entries(map)) {
-			// Only single lowercase keys without uppercase counterpart
-			if ( key.length === 1 && key !== key.toUpperCase() ) {
-				const uppercaseKey = key.toUpperCase();
-				// Only add if not already present
-				if ( !(uppercaseKey in map) ) {
-					// Capitalize the first letter of the replacement string
-					const uppercaseValue = value.length > 0
-						? value[0].toUpperCase() + value.slice(1)
-						: value;
-					map[uppercaseKey] = uppercaseValue;
-				}
-			}
-		}
 	}
 
 	/**
@@ -80,9 +55,15 @@
 	const charCache = new Map();
 
 	function normalizeChar(ch) {
-		if ( charCache.has(ch) ) { return charCache.get(ch); }
+		if ( ch.length === 1 && ch.charCodeAt(0) < 128 ) {
+			return ch.toLowerCase(); // ASCII fast path
+		}
+		if ( charCache.has(ch) ) return charCache.get(ch);
 
-		const mapped = Object.prototype.hasOwnProperty.call(normalizationMap, ch) ? normalizationMap[ch] : ch;
+		const lowercaseCh = ch.toLowerCase();
+		const mapped = Object.prototype.hasOwnProperty.call(normalizationMap, ch)
+			? normalizationMap[ch]
+			: (Object.prototype.hasOwnProperty.call(normalizationMap, lowercaseCh) ? normalizationMap[lowercaseCh] : lowercaseCh);
 		const normalized = mapped.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 		charCache.set(ch, normalized);
 
