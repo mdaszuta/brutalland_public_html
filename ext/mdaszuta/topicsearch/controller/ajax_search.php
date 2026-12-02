@@ -28,8 +28,8 @@ class ajax_search
 	private const RATE_LIMIT_USER = 90; // 90 requests per minute for logged-in users
 	private const RATE_LIMIT_GUEST = 60; // 60 requests per minute for guests
 
-	private const SEARCH_CACHE_TTL = 60; // 60 seconds for server cached search results
-	private const SEARCH_CACHE_MAX_LEN = 2; // Cache only short broad prefixes (2 chars); longer queries stay 100% live
+	private const SEARCH_CACHE_TTL = 120; // 120 seconds for server cached search results
+	private const SEARCH_CACHE_MAX_LEN = 20; // Max query length eligible for guest APCu cache, queries for logged-in users are not stored in shared cache to avoid stale unread tracking data
 
 	/**
 	 * Constructor for the ajax_search class.
@@ -233,9 +233,10 @@ class ajax_search
 		// Build complete forum + topic visibility SQL (handles approved, unapproved, soft-deleted, and reapprove states)
 		$visibility_sql = $this->content_visibility->get_forums_visibility_sql('topic', $allowed_forums, 't.');
 
-		// Check if we can use APCu caching for search results
+		// Cache search results in APCu for guests only (no unread tracking; keeps logged-in UX 100% live)
+		$is_guest = ((int) $this->user->data['user_id'] === ANONYMOUS);
 		$matched_topics = null;
-		$use_cache = (self::SEARCH_CACHE_TTL > 0 && $query_len <= self::SEARCH_CACHE_MAX_LEN && function_exists('apcu_enabled') && apcu_enabled());
+		$use_cache = ($is_guest && self::SEARCH_CACHE_TTL > 0 && $query_len <= self::SEARCH_CACHE_MAX_LEN && function_exists('apcu_enabled') && apcu_enabled());
 		$cache_key = '';
 
 		if ($use_cache) {
@@ -262,7 +263,7 @@ class ajax_search
 		}
 
 		// Determine if we need to track unread topics for the current user (only for logged-in users)
-		$track_topics = ((int) $this->user->data['user_id'] !== ANONYMOUS);
+		$track_topics = !$is_guest;
 		$forum_topics = [];
 
 		// If tracking unread topics, group matched topics by forum ID for efficient tracking retrieval
