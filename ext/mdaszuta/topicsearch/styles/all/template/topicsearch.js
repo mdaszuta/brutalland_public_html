@@ -47,10 +47,12 @@
 
 	/**
 	 * Normalize a single character:
-	 * - Apply custom map if present (e.g., 'æ' -> 'ae')
-	 * - Use NFD normalization to split accents off base characters
-	 * - Remove all combining accent marks with regex replace
-	 * - Convert to lowercase for case-insensitive matching
+	 * - If it's a single ASCII character, return its lowercase version (fast path).
+	 * - If it's a non-ASCII character, check the normalization map for a custom mapping (e.g., 'æ' -> 'ae').
+	 * - If no custom mapping exists, use NFD normalization to split accents off base characters.
+	 * - Remove all combining accent marks using a regex replace.
+	 * - Convert the result to lowercase for case-insensitive matching.
+	 * - Cache the normalized character for future lookups to improve performance.
 	 */
 	const charCache = new Map();
 
