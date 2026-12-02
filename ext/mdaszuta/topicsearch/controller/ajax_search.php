@@ -28,6 +28,9 @@ class ajax_search
 	private const RATE_LIMIT_USER = 90; // 90 requests per minute for logged-in users
 	private const RATE_LIMIT_GUEST = 60; // 60 requests per minute for guests
 
+	private const SEARCH_CACHE_TTL = 60; // 60 seconds for server cached search results
+	private const SEARCH_CACHE_MAX_LEN = 2; // Cache only short broad prefixes (2 chars); longer queries stay 100% live
+
 	/**
 	 * Constructor for the ajax_search class.
 	 * Initializes the database driver, request handler, user object, auth system, configuration object, and content visibility handler.
@@ -230,14 +233,39 @@ class ajax_search
 		// Build complete forum + topic visibility SQL (handles approved, unapproved, soft-deleted, and reapprove states)
 		$visibility_sql = $this->content_visibility->get_forums_visibility_sql('topic', $allowed_forums, 't.');
 
-		$matched_topics = $this->get_topics($escaped_search, $visibility_sql);
+		// Check if we can use APCu caching for search results
+		$matched_topics = null;
+		$use_cache = (self::SEARCH_CACHE_TTL > 0 && $query_len <= self::SEARCH_CACHE_MAX_LEN && function_exists('apcu_enabled') && apcu_enabled());
+		$cache_key = '';
+
+		if ($use_cache) {
+			// Generate a cache key based on the normalized search string and visibility SQL then check if results are already cached
+			$cache_key = 'mdaszuta_topicsearch:q:' . hash('sha256', $visibility_sql . '|' . $normalized_search);
+			$cached = apcu_fetch($cache_key, $cache_hit);
+			if ($cache_hit && is_array($cached)) {
+				$matched_topics = $cached;
+			}
+		}
+
+		// If no cached results for query, fetch from database and store in cache if applicable
+		if ($matched_topics === null) {
+			$matched_topics = $this->get_topics($escaped_search, $visibility_sql);
+
+			if ($use_cache) {
+				apcu_store($cache_key, $matched_topics, self::SEARCH_CACHE_TTL);
+			}
+		}
+
+		// If no topics matched the search query, return an empty JSON response
 		if (empty($matched_topics)) {
 			return $this->create_json_response([]);
 		}
 
+		// Determine if we need to track unread topics for the current user (only for logged-in users)
 		$track_topics = ((int) $this->user->data['user_id'] !== ANONYMOUS);
 		$forum_topics = [];
 
+		// If tracking unread topics, group matched topics by forum ID for efficient tracking retrieval
 		if ($track_topics) {
 			foreach ($matched_topics as $row) {
 				$forum_id = (int) $row['forum_id'];
@@ -246,15 +274,18 @@ class ajax_search
 			}
 		}
 
+		// Prepare the final list of topics to return in the JSON response
 		$topics = [];
 		$topic_tracking_info = [];
 
+		// If tracking unread topics, retrieve the last read timestamps for the matched topics
 		if ($track_topics) {
 			foreach ($forum_topics as $forum_id => $topic_ids) {
 				$topic_tracking_info += get_complete_topic_tracking($forum_id, $topic_ids);
 			}
 		}
 
+		// Build the response array with topic details and unread status
 		foreach ($matched_topics as $row)
 		{
 			$topic_id = (int) $row['topic_id'];
