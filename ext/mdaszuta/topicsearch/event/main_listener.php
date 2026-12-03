@@ -44,7 +44,7 @@ class main_listener implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            // This event happens after breadcrumbs; you can choose another if desired.
+            // This event happens on every page load, so we can use it to conditionally add our assets and config
             'core.page_header' => 'add_topicsearch_assets',
         ];
     }
@@ -67,7 +67,7 @@ class main_listener implements EventSubscriberInterface
         }
 
         // Third param false ensures raw '&' instead of '&amp;' for JS fetch()
-		$ajax_url = $this->controller_helper->route('topicsearch_ajax', [], false);
+        $ajax_url = $this->controller_helper->route('topicsearch_ajax', [], false);
         // Web-relative root path works reliably on nested routes like /help/faq or /app.php/...
         $root_path = $this->path_helper->get_web_root_path();
 
