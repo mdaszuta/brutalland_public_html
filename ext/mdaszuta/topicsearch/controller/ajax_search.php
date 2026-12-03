@@ -262,8 +262,8 @@ class ajax_search
 			return $this->create_json_response([]);
 		}
 
-		// Determine if we need to track unread topics for the current user (only for logged-in users)
-		$track_topics = !$is_guest;
+		// Determine if we need to track unread topics for the current user (only for logged-in users) and if the configuration allows it
+		$track_topics = !$is_guest && !empty($this->config['load_db_lastread']);
 		$forum_topics = [];
 
 		// If tracking unread topics, group matched topics by forum ID for efficient tracking retrieval

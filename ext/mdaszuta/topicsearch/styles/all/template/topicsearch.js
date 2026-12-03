@@ -7,6 +7,7 @@
 
 	const searchBox = document.getElementById('search-box-keywords');	// The search input element
 	const resultBox = document.getElementById('autocomplete');			// The container where autocomplete results are displayed
+	const statusBox = document.getElementById('autocomplete-status');	// The ARIA live region for announcing results to screen readers
 	let activeIndex = -1;												// Tracks the currently highlighted result for keyboard navigation
 
 	if ( !searchBox || !resultBox ) return;
@@ -354,7 +355,6 @@
 		searchBox.setAttribute('aria-expanded', hasResults ? 'true' : 'false');
 
 		// Announce results to screen readers
-		const statusBox = document.getElementById('autocomplete-status');
 		if ( statusBox ) {
 			const topTitle = results[0]?.title ?? '';
 			statusBox.textContent =

@@ -67,7 +67,7 @@ class main_listener implements EventSubscriberInterface
         }
 
         // Third param false ensures raw '&' instead of '&amp;' for JS fetch()
-        $ajax_url = $this->controller_helper->route('topicsearch_ajax', [], false);
+        $ajax_url = $this->controller_helper->route('mdaszuta_topicsearch_ajax', [], false);
         // Web-relative root path works reliably on nested routes like /help/faq or /app.php/...
         $root_path = $this->path_helper->get_web_root_path();
 

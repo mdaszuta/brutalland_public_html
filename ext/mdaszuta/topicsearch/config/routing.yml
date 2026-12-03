@@ -1,4 +1,4 @@
-topicsearch_ajax:
+mdaszuta_topicsearch_ajax:
     path: /topicsearch/ajax
     defaults:
         _controller: 'mdaszuta.topicsearch.ajax_search:handle'
