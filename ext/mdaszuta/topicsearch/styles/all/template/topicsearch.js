@@ -16,31 +16,31 @@
 	searchBox.setAttribute('aria-autocomplete', 'list');
 	searchBox.setAttribute('aria-expanded', 'false');
 
-	let lang, normalizationMap;
-	let langInitialized = false;
+	let config, normalizationMap;
+	let configInitialized = false;
 
 	/**
 	 * Initialize language, config (ajaxUrl, rootPath), and normalization map from the script tag.
 	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
-	 * It sets up the `lang` object and `normalizationMap` for character normalization.
+	 * It sets up the `config` object and `normalizationMap` for character normalization.
 	 * The normalization map is used to handle special character mappings (e.g., 'æ' -> 'ae').
 	 */
 
-	function initLangAndNormalization() {
-		if ( langInitialized ) return; // Already initialized
+	function initConfigAndNormalization() {
+		if ( configInitialized ) return; // Already initialized
 
-		lang = {};
+		config = {};
 		normalizationMap = {};
 		try {
-			const langScript = document.getElementById('topicsearch-lang');
-			if ( langScript ) {
-				lang = JSON.parse(langScript.textContent);
-				normalizationMap = lang.normalizationMap || {};
+			const configScript = document.getElementById('topicsearch-config');
+			if ( configScript ) {
+				config = JSON.parse(configScript.textContent);
+				normalizationMap = config.normalizationMap || {};
 			}
 		} catch (e) {
-			console.warn('Failed to parse topic search language and normalization map JSON:', e);
+			console.warn('Failed to parse topic search configuration and normalization map JSON:', e);
 		}
-		langInitialized = true;
+		configInitialized = true;
 	}
 
 	/**
@@ -254,7 +254,7 @@
 
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
 		const { queryChars, normalizedQuery, normalizedQueryOffsetMap } = prepareNormalizedQuery(query);
-		const rootPath = (typeof lang.rootPath === 'string' && lang.rootPath !== '') ? lang.rootPath : './';
+		const rootPath = (typeof config.rootPath === 'string' && config.rootPath !== '') ? config.rootPath : './';
 
 		results.forEach((topic, index) => {
 			const topicId = Number(topic.id);
@@ -274,8 +274,8 @@
 			const forumUrl = `${rootPath}viewforum.php?f=${topicForumId}`;
 			const lastPostUrl = `${rootPath}viewtopic.php?p=${lastPostId}#p${lastPostId}`;
 
-			const topicTooltip = isUnread ? (lang.viewNewestPost || '') : (lang.viewTopic || '');
-			const jumpToForumSmall = `${lang.jumpTo || ''} ${lang.forumSmall || ''}`.trim();
+			const topicTooltip = isUnread ? (config.viewNewestPost || '') : (config.viewTopic || '');
+			const jumpToForumSmall = `${config.jumpTo || ''} ${config.forumSmall || ''}`.trim();
 
 			item.className = `flex ${rowClass} m-list-all autocomplete-item`;
 
@@ -314,10 +314,10 @@
 			metaSpan.appendChild(forumLink);
 
 			// Right side: go to last post
-			const rightSpan = document.createElement('span');
-			rightSpan.className = `flex meta m-list-right lastpost`;
-			rightSpan.title = lang.goToLastPost || '';
-			rightSpan.addEventListener('click', (e) => {
+			const rightDiv = document.createElement('div');
+			rightDiv.className = `flex meta m-list-right lastpost`;
+			rightDiv.title = config.goToLastPost || '';
+			rightDiv.addEventListener('click', (e) => {
 				if ( e.target.closest('a') ) return;
 
 				window.location.href = lastPostUrl;
@@ -338,11 +338,11 @@
 			const rightBottom = document.createElement('div');
 			rightBottom.className = `m-list-right-bottom`;
 
-			rightSpan.appendChild(rightTop);
-			rightSpan.appendChild(rightBottom);
+			rightDiv.appendChild(rightTop);
+			rightDiv.appendChild(rightBottom);
 
 			item.appendChild(leftDiv);
-			item.appendChild(rightSpan);
+			item.appendChild(rightDiv);
 
 			fragment.appendChild(item); // Append to fragment, not DOM
 		});
@@ -432,9 +432,9 @@
 
 		abortController = new AbortController();
 
-		// Determine the AJAX URL from the lang object or use a default
-		const ajaxUrl = (typeof lang.ajaxUrl === 'string' && lang.ajaxUrl !== '')
-			? lang.ajaxUrl
+		// Determine the AJAX URL from the config object or use a default
+		const ajaxUrl = (typeof config.ajaxUrl === 'string' && config.ajaxUrl !== '')
+			? config.ajaxUrl
 			: 'topicsearch/ajax';
 
 		// Determine the correct separator for query parameters based on whether the URL already has a '?'
@@ -525,17 +525,16 @@
 		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
 		debounceTimer = setTimeout(() => {
-			initLangAndNormalization();
+			initConfigAndNormalization();
 			fetchResults(query);
 		}, DEBOUNCE_DELAY_MS); // Wait DEBOUNCE_DELAY_MS after user stops typing
 	});
 
 	/**
 	 * Keyboard navigation handler:
-	 * - ArrowDown/ArrowUp: Navigate through results
-	 * - Enter: Select the currently highlighted result
-	 * - Escape: Clear the search box and hide results
-	 * - Reset active index when input changes or search box is clicked
+	 * ArrowDown/ArrowUp: Navigate through results
+	 * Enter: Select the currently highlighted result
+	 * Escape: Clear the search box and hide results
 	 */
 	searchBox.addEventListener('keydown', function (e) {
 		if ( e.key === 'Escape' ) {

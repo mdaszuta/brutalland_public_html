@@ -49,7 +49,7 @@
 		<!-- EVENT overall_footer_copyright_prepend -->
 		<!-- IF S_CONTACT_ADMIN-->
 			<p class="footer-row">
-				<span class="footer-copyright">2016-2025 Paroxysmal Abysm</span>
+				<span class="footer-copyright">2016-2027 Paroxysmal Abysm</span>
 			</p>
 			<br>
 			<p class="footer-row">
@@ -113,10 +113,10 @@
 					</a>
 					<span class="flex meta m-list-left-bottom"><a href="{{ top_five_topic.U_FORUM }}" class="topic-forumtitle{{ top_five_topic.S_UNREAD ? ' unread' : ' read' }}" title="{{ lang('JUMP_TO') ~ ' ' ~ lang('FORUM_SMALL') }}">{{ top_five_topic.FORUM_NAME }}</a></span>
 				</div>
-				<span class="flex meta m-list-right" data-href="{{ top_five_topic.U_TOPIC_LAST_POST }}" title="{{ lang('GOTO_LAST_POST') }}">
+				<div class="flex meta m-list-right" data-href="{{ top_five_topic.U_TOPIC_LAST_POST }}" title="{{ lang('GOTO_LAST_POST') }}">
 					<div class="m-list-right-top">{{ top_five_topic.USERNAME_FULL }}</div>
 					<div class="m-list-right-bottom">{{ top_five_topic.LAST_TOPIC_TIME }}</div>
-				</span>
+				</div>
 			</div>
 		{% endif %}
 	{% endfor %}
