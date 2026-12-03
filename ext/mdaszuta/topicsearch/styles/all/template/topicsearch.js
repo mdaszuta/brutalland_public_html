@@ -24,8 +24,6 @@
 	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
 	 * It sets up the `lang` object and `normalizationMap` for character normalization.
 	 * The normalization map is used to handle special character mappings (e.g., 'æ' -> 'ae').
-	 * It also extends the map with uppercase versions of single lowercase characters
-	 * to ensure case-insensitive matching works correctly.
 	 */
 
 	function initLangAndNormalization() {
@@ -60,7 +58,7 @@
 		if ( ch.length === 1 && ch.charCodeAt(0) < 128 ) {
 			return ch.toLowerCase(); // ASCII fast path
 		}
-		if ( charCache.has(ch) ) return charCache.get(ch);
+		if ( charCache.has(ch) ) { return charCache.get(ch); }
 
 		const lowercaseCh = ch.toLowerCase();
 		const mapped = Object.prototype.hasOwnProperty.call(normalizationMap, ch)
@@ -513,16 +511,14 @@
 	searchBox.addEventListener('input', function () {
 		const query = this.value.trim();
 
-		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
-
 		if ( query.length < MIN_QUERY_LENGTH ) {
-			if ( abortController ) {
-				abortController.abort();
-				abortController = null;
-			}
-			hideResultsBox();
+			cancelPendingSearch();
+  			hideResultsBox();
+
 			return;
 		}
+
+		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
 		debounceTimer = setTimeout(() => {
 			initLangAndNormalization();
@@ -540,15 +536,8 @@
 	searchBox.addEventListener('keydown', function (e) {
 		if ( e.key === 'Escape' ) {
 			this.value = '';
-			hideResultsBox();
-			resetActiveIndex();
-
-			if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
-
-			if ( abortController ) {
-				abortController.abort();
-				abortController = null;
-			}
+			cancelPendingSearch();
+  			hideResultsBox();
 
 			return;
 		}
@@ -637,21 +626,38 @@
 	 */
 	document.addEventListener('click', (e) => {
 		if ( !resultBox.contains(e.target) && e.target !== searchBox ) {
-			hideResultsBox();
-			if ( debounceTimer ) { clearTimeout(debounceTimer); }
+			cancelPendingSearch();
+  			hideResultsBox();
 		}
 	});
 
 	/**
+	 * Cancel any scheduled debounce timer, abort any in-flight fetch request,
+	 * and invalidate pending responses by bumping currentVersion.
+	 */
+	function cancelPendingSearch() {
+		if ( debounceTimer ) {
+			clearTimeout(debounceTimer);
+			debounceTimer = null;
+		}
+		if ( abortController ) {
+			abortController.abort();
+			abortController = null;
+		}
+		currentVersion++;
+	}
+
+	/**
 	 * Hide results box:
-	 * - Sets display to 'none' to hide the results box
-	 * - Updates ARIA attributes to indicate the box is closed
-	 * This function is called when the user clears the search box or clicks outside the results box.
+	 * - Hides the results container and updates aria-expanded
+	 * - Clears rendered result nodes from DOM
+	 * - Resets keyboard active index and removes aria-activedescendant
 	 */
 	function hideResultsBox() {
 		resultBox.style.display = 'none';
 		searchBox.setAttribute('aria-expanded', 'false');
 		resultBox.replaceChildren();
+		resetActiveIndex();
 	}
 
 })(window, document);
