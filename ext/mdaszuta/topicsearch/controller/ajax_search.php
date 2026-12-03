@@ -80,7 +80,7 @@ class ajax_search
 		if (self::is_ascii($str)) {
 			return utf8_strtolower($str); // ASCII → just lowercase
 		}
-		return strtr(utf8_strtolower($str), $this->get_normalization_map());
+		return utf8_encode_ucr(strtr(utf8_strtolower($str), $this->get_normalization_map()));
 	}
 
 	/**

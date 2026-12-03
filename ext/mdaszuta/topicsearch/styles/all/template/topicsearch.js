@@ -89,20 +89,24 @@
 	}
 
 	/**
-	 * Build a mapping from each position in the normalized query string
-	 * to the index of the original query character that produced it.
-	 * This should be called once per query and passed to highlightMatch.
+	 * Split query into Unicode code points, build its normalized string,
+	 * and map each UTF-16 position in normalizedQuery back to the corresponding index in queryChars.
+	 * Called once per query in renderResults() and passed to highlightMatch().
 	 */
-	function buildNormalizedQueryOffsetMap(query) {
-		const normalizedQueryPositionToQueryIndex = [];
-		let normalizedQueryPosition = 0;
-		for (let i = 0; i < query.length; i++) {
-			const normalizedCharTmp = normalizeChar(query[i]);
+	function prepareNormalizedQuery(query) {
+		const queryChars = Array.from(query);
+		const normalizedQueryOffsetMap = [];
+		let normalizedQuery = '';
+
+		for (let i = 0; i < queryChars.length; i++) {
+			const normalizedCharTmp = normalizeChar(queryChars[i]);
+			normalizedQuery += normalizedCharTmp;
 			for (let j = 0; j < normalizedCharTmp.length; j++) {
-				normalizedQueryPositionToQueryIndex[normalizedQueryPosition++] = i;
+				normalizedQueryOffsetMap.push(i);
 			}
 		}
-		return normalizedQueryPositionToQueryIndex;
+
+		return { queryChars, normalizedQuery, normalizedQueryOffsetMap };
 	}
 
 	/**
@@ -110,7 +114,7 @@
 	 * Accepts a precomputed normalizedQuery and normalizedQueryOffsetMap for efficiency.
 	 * Returns a safe DocumentFragment (Text nodes + <mark> elements) to prevent XSS.
 	 */
-	function highlightMatch(text, query, normalizedQuery, normalizedQueryOffsetMap) {
+	function highlightMatch(text, query, queryChars, normalizedQuery, normalizedQueryOffsetMap) {
 		const highlightedText = document.createDocumentFragment();
 
 		if ( !text ) { return highlightedText; }
@@ -141,11 +145,12 @@
 			return highlightedText;
 		}
 
-		const normalizedChars = []; // Normalized string per original char
+		const textChars = Array.from(text); // Split into full Unicode code points (safe for surrogate pairs)
+		const normalizedChars = []; // Normalized string per original code point
 		let normalizedText = '';
 
-		for (let i = 0; i < text.length; i++) {
-			const normalizedCharTmp = normalizeChar(text[i]);
+		for (let i = 0; i < textChars.length; i++) {
+			const normalizedCharTmp = normalizeChar(textChars[i]);
 			normalizedChars[i] = normalizedCharTmp;
 			normalizedText += normalizedCharTmp;
 		}
@@ -188,10 +193,10 @@
 			buffer = '';
 		};
 
-		for (let i = 0; i < text.length; i++) {
-			const originalChar = text[i];
+		for (let i = 0; i < textChars.length; i++) {
+			const originalChar = textChars[i];
 			const spanStart = normalizedTextOffset;
-			const spanEnd = normalizedTextOffset + normalizedChars[i].length; // normalizedChars[i] is a normalized version of this char (may be > 1 char)
+			const spanEnd = normalizedTextOffset + normalizedChars[i].length; // UTF-16 length in normalized space
 			normalizedTextOffset = spanEnd; // Advance cursor in normalized space
 
 			let highlightType = null; // null, 'exact', or 'normalized'
@@ -203,7 +208,7 @@
 				for (let normalizedTextPosition = overlapStart; normalizedTextPosition < overlapEnd; normalizedTextPosition++) {
 					const normalizedQueryPosition = normalizedTextPosition - matchStart;
 					const queryIndex = normalizedQueryOffsetMap[normalizedQueryPosition];
-					if ( (queryIndex >= 0 && queryIndex < query.length)	&& (originalChar === query[queryIndex] || originalChar.toLowerCase() === query[queryIndex].toLowerCase()) ) {
+					if ( (queryIndex >= 0 && queryIndex < queryChars.length) && (originalChar === queryChars[queryIndex] || originalChar.toLowerCase() === queryChars[queryIndex].toLowerCase()) ) {
 						highlightType = 'exact';
 						break;
 					} else {
@@ -248,8 +253,7 @@
 		resetActiveIndex();
 
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
-		const normalizedQuery = Array.from(query).map(normalizeChar).join('');
-		const normalizedQueryOffsetMap = buildNormalizedQueryOffsetMap(query);
+		const { queryChars, normalizedQuery, normalizedQueryOffsetMap } = prepareNormalizedQuery(query);
 		const rootPath = (typeof lang.rootPath === 'string' && lang.rootPath !== '') ? lang.rootPath : './';
 
 		results.forEach((topic, index) => {
@@ -294,7 +298,7 @@
 			topicLink.href = topicUrl;
 			topicLink.tabIndex = -1;
 			topicLink.className = `flex topictitle ${readClass} m-list-left-top`;
-			topicLink.appendChild(highlightMatch(String(topic.title ?? ''), query, normalizedQuery, normalizedQueryOffsetMap));
+			topicLink.appendChild(highlightMatch(String(topic.title ?? ''), query, queryChars, normalizedQuery, normalizedQueryOffsetMap));
 
 			const metaSpan = document.createElement('span');
 			metaSpan.className = 'flex meta m-list-left-bottom';
@@ -417,7 +421,7 @@
 		// Check cache first and render results if available, skipping the AJAX request
 		const cachedResults = getFromCache(query);
 		if ( cachedResults !== undefined ) {
-			if ( query.length >= MIN_QUERY_LENGTH ) {
+			if ( Array.from(query).length >= MIN_QUERY_LENGTH ) {
 				renderResults(cachedResults, query);
 			} else {
 				hideResultsBox();
@@ -479,13 +483,13 @@
 			}
 
 			// Only render if this is the latest version and check if query is still long enough before rendering:
-			if ( version === currentVersion && searchBox.value.trim() === query && query.length >= MIN_QUERY_LENGTH ) {
+			if ( version === currentVersion && searchBox.value.trim() === query && Array.from(query).length >= MIN_QUERY_LENGTH ) {
 				addToCache(query, data);
 				renderResults(data, query);
 				console.log(`(ajax) Fetch + render: ${performance.now() - startTime} ms`);
 			} else {
 				console.log(`Ignored stale or invalid result for query: ${query}`);
-				if ( searchBox.value.trim().length < MIN_QUERY_LENGTH ) {
+				if ( Array.from(searchBox.value.trim()).length < MIN_QUERY_LENGTH ) {
 					hideResultsBox();
 				}
 			}
@@ -511,7 +515,7 @@
 	searchBox.addEventListener('input', function () {
 		const query = this.value.trim();
 
-		if ( query.length < MIN_QUERY_LENGTH ) {
+		if ( Array.from(query).length < MIN_QUERY_LENGTH ) {
 			cancelPendingSearch();
   			hideResultsBox();
 
@@ -564,7 +568,7 @@
 	 */
 	searchBox.addEventListener('focus', function () {
 		const query = this.value.trim();
-		if ( query.length >= MIN_QUERY_LENGTH ) {
+		if ( Array.from(query).length >= MIN_QUERY_LENGTH ) {
 			const cachedResults = getFromCache(query);
 			if ( cachedResults !== undefined ) {
 				renderResults(cachedResults, query);
