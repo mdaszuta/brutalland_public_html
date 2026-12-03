@@ -552,7 +552,7 @@
 			e.preventDefault();
 			activeIndex = (e.key === 'ArrowDown')
 				? (activeIndex + 1) % items.length
-				: (activeIndex - 1 + items.length) % items.length;
+				: (activeIndex <= 0 ? items.length - 1 : activeIndex - 1);
 			updateActive(items);
 		} else if ( e.key === 'Enter' && activeIndex >= 0 ) {
 			e.preventDefault();
