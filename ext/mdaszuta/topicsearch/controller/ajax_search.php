@@ -78,28 +78,65 @@ class ajax_search
 	private function normalize_search_string(string $str): string
 	{
 		if (self::is_ascii($str)) {
-			return utf8_strtolower($str); // ASCII → just lowercase
+			return utf8_strtolower($str); // ASCII -> just lowercase
 		}
 		return utf8_encode_ucr(strtr(utf8_strtolower($str), $this->get_normalization_map()));
 	}
 
 	/**
-	 * Build a SQL expression that normalizes the topic title for case-insensitive
-	 * and special character-insensitive comparison.
-	 * This is used in the SQL WHERE clause to match the normalized search string.
-	 * @param string $column_title The name of the column containing the topic title
+	 * Check whether replacing a special character with $replacement in a topic title
+	 * can possibly create a match for $normalized_search.
+	 * @param string $normalized_search    Already-normalized search string (before SQL/LIKE escaping)
+	 * @param string $replacement          ASCII replacement value from normalization_map.php
+	 * @return bool True if applying this REPLACE() call can affect the match result
+	 */
+	private static function replacement_can_match(string $normalized_search, string $replacement): bool
+	{
+		$replacement_length = strlen($replacement);
+		if ($replacement_length === 1) {
+			return str_contains($normalized_search, $replacement);
+		}
+
+		if (str_contains($normalized_search, $replacement)) {
+			return true;
+		}
+
+		// Handle case where $normalized_search is shorter than $replacement (future-proofing for 3+ char mappings)
+		if ($replacement_length > strlen($normalized_search) && str_contains($replacement, $normalized_search)) {
+			return true;
+		}
+
+		// Boundary overlaps: $normalized_search ends with a prefix of $replacement, or starts with a suffix of $replacement
+		for ($i = 1; $i < $replacement_length; $i++) {
+			if (str_ends_with($normalized_search, substr($replacement, 0, $i)) || str_starts_with($normalized_search, substr($replacement, $i))) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Build a pruned SQL expression that normalizes the topic title.
+	 * Only includes REPLACE() calls that can mathematically affect matching $normalized_search.
+	 * @param string $column_title      SQL column expression (e.g. 't.topic_title')
+	 * @param string $normalized_search Already-normalized search string (before SQL/LIKE escaping)
 	 * @return string The SQL expression for normalized title comparison
 	 */
-	private function build_normalized_title_sql(string $column_title): string
+	private function build_normalized_title_sql(string $column_title, string $normalized_search): string
 	{
 		$map = $this->get_normalization_map();
 		$sql = "LOWER($column_title)";
+		$prune = self::is_ascii($normalized_search);
+
 		foreach ($map as $map_from => $map_to) {
+			if ($prune && !self::replacement_can_match($normalized_search, $map_to)) { continue; }
+
 			$map_from_escaped = $this->db->sql_escape($map_from);
 			$map_to_escaped = $this->db->sql_escape($map_to);
 			$sql = "REPLACE($sql, '$map_from_escaped', '$map_to_escaped')";
 		}
-		//error_log("sql: {$sql}");
+
 		return $sql;
 	}
 
@@ -161,13 +198,16 @@ class ajax_search
 			return false;
 		}
 
-		// Determine the rate limit based on whether the user is logged in or a guest
-		$is_guest = ((int) $this->user->data['user_id'] === ANONYMOUS);
+		// Determine rate limit and APCu bucket (guests tracked by IP, logged-in users by user_id)
+		$user_id = (int) $this->user->data['user_id'];
+		$is_guest = ($user_id === ANONYMOUS);
 		$limit = $is_guest ? self::RATE_LIMIT_GUEST : self::RATE_LIMIT_USER;
 
-		// Use the user's IP address as the key for rate limiting; fallback to 'unknown' if not available
-		$ip = $this->user->ip ?: 'unknown';
-		$key = 'mdaszuta_topicsearch:rate:' . $ip;
+		$bucket = $is_guest
+			? 'g:' . ($this->user->ip ?: 'unknown')
+			: 'u:' . $user_id;
+
+		$key = 'mdaszuta_topicsearch:rate:' . $bucket;
 		$now = (int) (hrtime(true) / 1000);
 		$window_start = $now - (self::RATE_WINDOW * 1_000_000);
 
@@ -205,8 +245,8 @@ class ajax_search
 
 		// Check if search is enabled, user has permission, and not a bot
 		if (!$this->config['load_search'] || !$this->auth->acl_get('u_search') || !empty($this->user->data['is_bot'])) {
-            return $this->create_json_response(['error' => 'Search unavailable'], 403);
-        }
+			return $this->create_json_response(['error' => 'Search unavailable'], 403);
+		}
 
 		// Rate limiting: check if the user has exceeded the allowed number of requests per minute
 		if ($this->is_rate_limited()) {
@@ -227,8 +267,6 @@ class ajax_search
 		}
 
 		$normalized_search = $this->normalize_search_string($query);
-		// Escape user input for use in LIKE clause - neutralizes % and _ wildcards
-		$escaped_search = $this->db->sql_escape(addcslashes($normalized_search, '\\%_'));
 
 		// Build complete forum + topic visibility SQL (handles approved, unapproved, soft-deleted, and reapprove states)
 		$visibility_sql = $this->content_visibility->get_forums_visibility_sql('topic', $allowed_forums, 't.');
@@ -250,7 +288,7 @@ class ajax_search
 
 		// If no cached results for query, fetch from database and store in cache if applicable
 		if ($matched_topics === null) {
-			$matched_topics = $this->get_topics($escaped_search, $visibility_sql);
+			$matched_topics = $this->get_topics($normalized_search, $visibility_sql);
 
 			if ($use_cache) {
 				apcu_store($cache_key, $matched_topics, self::SEARCH_CACHE_TTL);
@@ -262,33 +300,29 @@ class ajax_search
 			return $this->create_json_response([]);
 		}
 
-		// Determine if we need to track unread topics for the current user (only for logged-in users) and if the configuration allows it
-		$track_topics = !$is_guest && !empty($this->config['load_db_lastread']);
-		$forum_topics = [];
+		// Determine if we need to track unread topics for the current user (only for logged-in users)
+		$track_topics = !$is_guest;
+		$topics = [];
+		$topic_tracking_info = [];
 
-		// If tracking unread topics, group matched topics by forum ID for efficient tracking retrieval
 		if ($track_topics) {
+			$forum_topics = [];
+
+			// If tracking unread topics, group matched topics by forum ID for efficient tracking retrieval
 			foreach ($matched_topics as $row) {
 				$forum_id = (int) $row['forum_id'];
 				$topic_id = (int) $row['topic_id'];
 				$forum_topics[$forum_id][] = $topic_id;
 			}
-		}
 
-		// Prepare the final list of topics to return in the JSON response
-		$topics = [];
-		$topic_tracking_info = [];
-
-		// If tracking unread topics, retrieve the last read timestamps for the matched topics
-		if ($track_topics) {
+			// If tracking unread topics, retrieve the last read timestamps for the matched topics
 			foreach ($forum_topics as $forum_id => $topic_ids) {
 				$topic_tracking_info += get_complete_topic_tracking($forum_id, $topic_ids);
 			}
 		}
 
 		// Build the response array with topic details and unread status
-		foreach ($matched_topics as $row)
-		{
+		foreach ($matched_topics as $row) {
 			$topic_id = (int) $row['topic_id'];
 			$forum_id = (int) $row['forum_id'];
 
@@ -317,13 +351,13 @@ class ajax_search
 	 * This method constructs and executes the SQL query to find topics
 	 * that match the normalized search string, within allowed forums.
 	 * It returns an array of topic rows with relevant information.
-	 * @param string $escaped_search The normalized and escaped search string
+	 * @param string $normalized_search The normalized search string
 	 * @param string $visibility_sql Complete SQL condition for allowed forums and topic visibility
 	 * @return array Array of topic rows matching the search criteria
 	 */
-	private function get_topics(string $escaped_search, string $visibility_sql): array
+	private function get_topics(string $normalized_search, string $visibility_sql): array
 	{
-		$sql = $this->build_search_query($escaped_search, $visibility_sql);
+		$sql = $this->build_search_query($normalized_search, $visibility_sql);
 
 		$result = $this->db->sql_query_limit($sql, self::MAX_RESULTS);
 		$topic_rows = $this->db->sql_fetchrowset($result);
@@ -337,17 +371,20 @@ class ajax_search
 	 * This method constructs a SQL query that searches for topics whose titles
 	 * match the normalized search string, within the allowed forums.
 	 * It uses LIKE patterns to find matches at the beginning or anywhere in the title.
-	 * @param string $escaped_search The normalized and escaped search string
+	 * @param string $normalized_search The normalized search string
 	 * @param string $visibility_sql Complete SQL condition for allowed forums and topic visibility
 	 * @return string The SQL query string
 	 */
-	private function build_search_query(string $escaped_search, string $visibility_sql): string
+	private function build_search_query(string $normalized_search, string $visibility_sql): string
 	{
+		// Escape user input for use in LIKE clause - neutralizes % and _ wildcards
+		$escaped_search = $this->db->sql_escape(addcslashes($normalized_search, '\\%_'));
+
 		// Prepare LIKE patterns
 		$like_prefix = $escaped_search . '%';
 		$like_anywhere = '%' . $escaped_search . '%';
 
-		$normalized_expr = $this->build_normalized_title_sql('t.topic_title');
+		$normalized_expr = $this->build_normalized_title_sql('t.topic_title', $normalized_search);
 
 		return "
 			SELECT 
