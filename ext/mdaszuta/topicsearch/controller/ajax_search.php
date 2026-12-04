@@ -72,6 +72,7 @@ class ajax_search
 	 * This function converts the string to lowercase and replaces special characters
 	 * according to the normalization map defined in config/normalization_map.php.
 	 * It ensures that both PHP and SQL use the same normalization rules.
+	 * Ensures conversion of 4-byte UTF-8 characters to their Unicode code points (by using utf8_encode_ucr).
 	 * @param string $str The input search string
 	 * @return string The normalized search string
 	 */
@@ -155,7 +156,7 @@ class ajax_search
 	/**
 	 * Get the list of allowed forums for the current user.
 	 * It retrieves the allowed forums based on the user's read and search permissions, and excludes any password-protected forums.
-	 * @return array<int> List of forum IDs that the user can read
+	 * @return array<int> List of forum IDs that the user can read and search
 	 */
 	private function get_allowed_forums(): array
 	{

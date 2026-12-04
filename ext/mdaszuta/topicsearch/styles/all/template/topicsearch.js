@@ -3,6 +3,7 @@
 
 	const DEBOUNCE_DELAY_MS = 150;
 	const MIN_QUERY_LENGTH = 2;
+	const MAX_QUERY_LENGTH = 100;
 	const MAX_CACHE_ENTRIES = 50;
 
 	const searchBox = document.getElementById('search-box-keywords');	// The search input element
@@ -75,9 +76,16 @@
 	/**
 	 * Check if a string contains only ASCII characters.
 	 */
-
 	function isAscii(str) {
 		return /^[\x00-\x7F]*$/.test(str);
+	}
+
+	/**
+	 * Check whether query length (in Unicode code points, matching PHP's utf8_strlen) falls within the allowed search bounds.
+	 */
+	function isValidQueryLength(query) {
+		const length = Array.from(query).length;
+		return length >= MIN_QUERY_LENGTH && length <= MAX_QUERY_LENGTH;
 	}
 
 	/**
@@ -283,7 +291,7 @@
 
 			item.id = `autocomplete-item-${index}`;
 			item.setAttribute('role', 'option');
-			item.setAttribute('aria-selected', activeIndex === index ? 'true' : 'false');
+			item.setAttribute('aria-selected', 'false');
 			item.setAttribute('data-index', String(index)); // For keyboard navigation
 
 			// Left side: topic title + forum name
@@ -420,11 +428,7 @@
 		// Check cache first and render results if available, skipping the AJAX request
 		const cachedResults = getFromCache(query);
 		if ( cachedResults !== undefined ) {
-			if ( Array.from(query).length >= MIN_QUERY_LENGTH ) {
-				renderResults(cachedResults, query);
-			} else {
-				hideResultsBox();
-			}
+			renderResults(cachedResults, query);
 			console.log(`(cached) Fetch + render: ${performance.now() - startTime} ms`);
 			return;
 		}
@@ -481,16 +485,13 @@
 				return;
 			}
 
-			// Only render if this is the latest version and check if query is still long enough before rendering:
-			if ( version === currentVersion && searchBox.value.trim() === query && Array.from(query).length >= MIN_QUERY_LENGTH ) {
+			// Only render if this is the latest version and the input value still matches the requested query (to avoid race conditions with fast typing)
+			if ( version === currentVersion && searchBox.value.trim() === query ) {
 				addToCache(query, data);
 				renderResults(data, query);
 				console.log(`(ajax) Fetch + render: ${performance.now() - startTime} ms`);
 			} else {
 				console.log(`Ignored stale or invalid result for query: ${query}`);
-				if ( Array.from(searchBox.value.trim()).length < MIN_QUERY_LENGTH ) {
-					hideResultsBox();
-				}
 			}
 		})
 		.catch(err => {
@@ -514,13 +515,14 @@
 	searchBox.addEventListener('input', function () {
 		const query = this.value.trim();
 
-		if ( Array.from(query).length < MIN_QUERY_LENGTH ) {
+		if ( !isValidQueryLength(query) ) {
 			cancelPendingSearch();
-  			hideResultsBox();
+			hideResultsBox();
 
 			return;
 		}
 
+		resetActiveIndex();
 		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
 		debounceTimer = setTimeout(() => {
@@ -539,7 +541,7 @@
 		if ( e.key === 'Escape' ) {
 			this.value = '';
 			cancelPendingSearch();
-  			hideResultsBox();
+			hideResultsBox();
 
 			return;
 		}
@@ -566,7 +568,7 @@
 	 */
 	searchBox.addEventListener('focus', function () {
 		const query = this.value.trim();
-		if ( Array.from(query).length >= MIN_QUERY_LENGTH ) {
+		if ( isValidQueryLength(query) ) {
 			const cachedResults = getFromCache(query);
 			if ( cachedResults !== undefined ) {
 				renderResults(cachedResults, query);
@@ -618,7 +620,6 @@
 		searchBox.removeAttribute('aria-activedescendant');
 	}
 
-	searchBox.addEventListener('input', resetActiveIndex);
 	searchBox.addEventListener('click', resetActiveIndex);
 
 	/**
@@ -629,7 +630,7 @@
 	document.addEventListener('click', (e) => {
 		if ( !resultBox.contains(e.target) && e.target !== searchBox ) {
 			cancelPendingSearch();
-  			hideResultsBox();
+			hideResultsBox();
 		}
 	});
 
