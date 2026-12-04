@@ -241,7 +241,7 @@
 	 * - Iterates over the results, creating a new item for each topic
 	 * - Applies alternating row styles for better readability
 	 * - Highlights matches in topic titles using the `highlightMatch` function
-	 * - Sets up click handlers for navigating to topic and last post pages (while preserving native link clicks)
+	 * - Sets data-href attributes handled by the global click handler in skrypty.js
 	 * - Updates the result box visibility based on the number of results
 	 * - Announces the number of results to screen readers
 	 */
@@ -289,11 +289,7 @@
 			const leftDiv = document.createElement('div');
 			leftDiv.className = `m-list-left`;
 			leftDiv.title = topicTooltip;
-			leftDiv.addEventListener('click', (e) => {
-				if ( e.target.closest('a') ) return; // Let native link clicks (e.g. forum link, Ctrl+Click) work untouched
-
-				window.location.href = topicUrl;
-			});
+			leftDiv.dataset.href = topicUrl;
 
 			const topicLink = document.createElement('a');
 			topicLink.href = topicUrl;
@@ -318,11 +314,7 @@
 			const rightDiv = document.createElement('div');
 			rightDiv.className = `flex meta m-list-right lastpost`;
 			rightDiv.title = config.goToLastPost || '';
-			rightDiv.addEventListener('click', (e) => {
-				if ( e.target.closest('a') ) return;
-
-				window.location.href = lastPostUrl;
-			});
+			rightDiv.dataset.href = lastPostUrl;
 
 			const rightTop = document.createElement('div');
 			rightTop.className = `m-list-right-top`;

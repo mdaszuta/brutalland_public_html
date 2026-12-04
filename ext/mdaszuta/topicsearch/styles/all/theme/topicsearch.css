@@ -3,11 +3,6 @@
 			display: none;
 		}
 
-		.autocomplete-item .m-list-left,
-		.autocomplete-item .m-list-right {
-			cursor: pointer;
-		}
-
 		.autocomplete-item.active {
 			background-color: rgba(0, 0, 0, 0.35);
 		}
