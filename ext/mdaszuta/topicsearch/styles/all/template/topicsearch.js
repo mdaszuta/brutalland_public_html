@@ -13,6 +13,7 @@
 	if ( !searchBox || !resultBox ) return;
 
 	// Set ARIA attributes for accessibility
+	searchBox.setAttribute('role', 'combobox');
 	searchBox.setAttribute('aria-controls', resultBox.id);
 	searchBox.setAttribute('aria-autocomplete', 'list');
 	searchBox.setAttribute('aria-expanded', 'false');
@@ -302,6 +303,7 @@
 
 			const forumLink = document.createElement('a');
 			forumLink.href = forumUrl;
+			forumLink.tabIndex = -1;
 			forumLink.className = `topic-forumtitle ${readClass}`;
 			forumLink.title = jumpToForumSmall;
 			forumLink.textContent = String(topic.forum ?? '');
@@ -321,9 +323,14 @@
 
 			const lastPostLink = document.createElement('a');
 			lastPostLink.href = lastPostUrl;
+			lastPostLink.tabIndex = -1;
+			if (config.goToLastPost) {
+				lastPostLink.setAttribute('aria-label', config.goToLastPost);
+			}
 
 			const lastPostIcon = document.createElement('i');
 			lastPostIcon.className = `fa fa-fast-forward fa-lg`;
+			lastPostIcon.setAttribute('aria-hidden', 'true');
 
 			rightTop.appendChild(lastPostLink);
 			lastPostLink.appendChild(lastPostIcon);
@@ -652,6 +659,7 @@
 		resultBox.style.display = 'none';
 		searchBox.setAttribute('aria-expanded', 'false');
 		resultBox.replaceChildren();
+		if ( statusBox ) { statusBox.textContent = ''; }
 		resetActiveIndex();
 	}
 
