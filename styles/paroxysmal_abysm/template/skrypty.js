@@ -330,7 +330,7 @@ $(document).ready(function(){
 		let spinStopDelay = setInterval( function() {
 			if ( !spinningIcon.hasClass("mouse-has-entered") ) {
 				spinningIcon.removeClass("fa-spin-hover");
-				clearTimeout(spinStopDelay);
+				clearInterval(spinStopDelay);
 			}
 		}, 1000); // Make sure this 1 second delay is the same with one in the .fa-spin-hover css
 	

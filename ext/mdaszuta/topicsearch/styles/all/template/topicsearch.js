@@ -23,7 +23,7 @@
 	let configInitialized = false;
 
 	/**
-	 * Initialize language, config (ajaxUrl, rootPath), and normalization map from the script tag.
+	 * Initialize config (language, ajaxUrl, rootPath), and normalization map from the script tag.
 	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
 	 * It sets up the `config` object and `normalizationMap` for character normalization.
 	 * The normalization map is used to handle special character mappings (e.g., 'æ' -> 'ae').
@@ -438,7 +438,7 @@
 		// Determine the AJAX URL from the config object or use a default
 		const ajaxUrl = (typeof config.ajaxUrl === 'string' && config.ajaxUrl !== '')
 			? config.ajaxUrl
-			: 'topicsearch/ajax';
+			: '/topicsearch/ajax';
 
 		// Determine the correct separator for query parameters based on whether the URL already has a '?'
 		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
@@ -605,9 +605,9 @@
 	}
 
 	/**
-	 * Reset active index when input changes or search box is clicked.
+	 * Reset active index of the results list.
 	 * This clears the 'active' class and aria-selected attributes from all items.
-	 * It ensures that the autocomplete results are in a clean state when the user starts typing again.
+	 * It ensures that the autocomplete results are in a clean state when the user is not actively navigating through them.
 	 * This is important for accessibility and user experience, as it prevents stale state from previous searches.
 	 */
 	function resetActiveIndex() {

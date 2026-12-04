@@ -68,6 +68,19 @@ class ajax_search
 	}
 
 	/**
+	 * Return true when the string contains only ASCII bytes (0x00-0x7F).
+	 * This is used to determine if the string can be normalized using simple lowercase conversion
+	 * or if it requires special character normalization.
+	 * Also helps to avoid unnecessary REPLACE() calls in SQL for ASCII-only search strings.
+	 * @param string $str The input string
+	 * @return bool True if the string is ASCII (empty string is considered ASCII), false otherwise
+	 */
+	private static function is_ascii(string $str): bool
+	{
+		return mb_check_encoding($str, 'ASCII');
+	}
+
+	/**
 	 * Normalize the search string for case-insensitive and special character-insensitive comparison.
 	 * This function converts the string to lowercase and replaces special characters
 	 * according to the normalization map defined in config/normalization_map.php.
@@ -139,18 +152,6 @@ class ajax_search
 		}
 
 		return $sql;
-	}
-
-	/**
-	 * Return true when the string contains only ASCII bytes (0x00-0x7F).
-	 * This is used to determine if the string can be normalized using simple lowercase conversion
-	 * or if it requires special character normalization.
-	 * @param string $str The input string
-	 * @return bool True if the string is ASCII (empty string is considered ASCII), false otherwise
-	 */
-	private static function is_ascii(string $str): bool
-	{
-		return mb_check_encoding($str, 'ASCII');
 	}
 
 	/**
@@ -309,14 +310,14 @@ class ajax_search
 		if ($track_topics) {
 			$forum_topics = [];
 
-			// If tracking unread topics, group matched topics by forum ID for efficient tracking retrieval
+			// Group matched topics by forum ID for efficient tracking retrieval
 			foreach ($matched_topics as $row) {
 				$forum_id = (int) $row['forum_id'];
 				$topic_id = (int) $row['topic_id'];
 				$forum_topics[$forum_id][] = $topic_id;
 			}
 
-			// If tracking unread topics, retrieve the last read timestamps for the matched topics
+			// Retrieve the last read timestamps for the matched topics
 			foreach ($forum_topics as $forum_id => $topic_ids) {
 				$topic_tracking_info += get_complete_topic_tracking($forum_id, $topic_ids);
 			}
