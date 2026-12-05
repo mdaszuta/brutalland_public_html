@@ -18,23 +18,26 @@
 	searchBox.setAttribute('aria-expanded', 'false');
 
 	let config, normalizationMap;
+	let ajaxUrl = null;
 	let minQueryLength = null;
 	let maxQueryLength = null;
 	let configInitialized = false;
+	let configValid = false;
 
 	/**
 	 * Initialize config (language, ajaxUrl, rootPath, query length bounds) and normalization map from the script tag.
 	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
-	 * It sets up the `config` object, `normalizationMap` for character normalization (e.g., 'æ' -> 'ae'),
-	 * and server-defined query length limits.
+	 * Validates the server-provided AJAX endpoint and query length bounds (fail-closed if missing or invalid).
 	 */
 	function initConfigAndNormalization() {
 		if ( configInitialized ) return; // Already initialized
 
 		config = {};
 		normalizationMap = {};
+		ajaxUrl = null;
 		minQueryLength = null;
 		maxQueryLength = null;
+		configValid = false;
 
 		try {
 			const configScript = document.getElementById('topicsearch-config');
@@ -44,14 +47,19 @@
 				config = JSON.parse(configScript.textContent) || {};
 				normalizationMap = config.normalizationMap || {};
 
-				if (
+				const hasValidAjaxUrl = (typeof config.ajaxUrl === 'string' && config.ajaxUrl.trim() !== '');
+				const hasValidBounds = (
 					Number.isInteger(config.minQueryLength) && config.minQueryLength > 0 &&
 					Number.isInteger(config.maxQueryLength) && config.maxQueryLength >= config.minQueryLength
-				) {
+				);
+
+				if ( hasValidAjaxUrl && hasValidBounds ) {
+					ajaxUrl = config.ajaxUrl.trim();
 					minQueryLength = config.minQueryLength;
 					maxQueryLength = config.maxQueryLength;
+					configValid = true;
 				} else {
-					console.warn('Topic search configuration is missing valid minQueryLength/maxQueryLength.');
+					console.warn('Topic search configuration is missing valid ajaxUrl or minQueryLength/maxQueryLength.');
 				}
 			}
 		} catch (e) {
@@ -99,7 +107,7 @@
 	 */
 	function isValidQueryLength(query) {
 		initConfigAndNormalization();
-		if ( minQueryLength === null || maxQueryLength === null ) {
+		if ( !configValid ) {
 			return false;
 		}
 		const length = Array.from(query).length;
@@ -434,6 +442,8 @@
 	let currentVersion = 0; // Tracks the latest request version
 
 	function fetchResults(query) {
+		if ( !configValid ) return;
+
 		const version = ++currentVersion; // Bump version for every new query
 		const startTime = performance.now();
 
@@ -452,11 +462,6 @@
 		}
 
 		abortController = new AbortController();
-
-		// Determine the AJAX URL from the config object or use a default
-		const ajaxUrl = (typeof config.ajaxUrl === 'string' && config.ajaxUrl !== '')
-			? config.ajaxUrl
-			: '/topicsearch/ajax';
 
 		// Determine the correct separator for query parameters based on whether the URL already has a '?'
 		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
