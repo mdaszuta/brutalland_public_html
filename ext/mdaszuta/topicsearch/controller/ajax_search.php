@@ -29,7 +29,7 @@ class ajax_search
 	private const RATE_LIMIT_GUEST = 60; // 60 requests per minute for guests
 
 	private const SEARCH_CACHE_TTL = 120; // 120 seconds for server cached search results
-	private const SEARCH_CACHE_MAX_LEN = 20; // Max query length eligible for guest APCu cache, queries for logged-in users are not stored in shared cache to avoid stale unread tracking data
+	private const SEARCH_CACHE_MAX_LEN = 10; // Max query length eligible for guest APCu cache, queries for logged-in users are not stored in shared cache to avoid stale unread tracking data
 
 	/**
 	 * Constructor for the ajax_search class.
