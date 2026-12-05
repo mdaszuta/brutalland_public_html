@@ -557,7 +557,7 @@
 			updateActive(items);
 		} else if ( e.key === 'Enter' && activeIndex >= 0 ) {
 			e.preventDefault();
-			const link = items[activeIndex]?.querySelector('a');
+			const link = items[activeIndex]?.querySelector('a.topictitle');
 			if ( link ) { window.location.href = link.href; }
 		}
 	});

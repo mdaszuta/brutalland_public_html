@@ -255,9 +255,10 @@ class ajax_search
 			return $this->create_json_response(['error' => 'Rate limit exceeded'], 429);
 		}
 
-		// Get the search query from the request and validate its length
+		// Get the search query from the request and validate its decoded character length
+		// (request->variable() HTML-encodes characters like & -> &amp; and " -> &quot;, which we keep for SQL matching)
 		$query = trim((string) $this->request->variable('q', '', true));
-		$query_len = utf8_strlen($query);
+		$query_len = utf8_strlen(html_entity_decode($query, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 		if ($query_len < self::MIN_QUERY_LENGTH || $query_len > self::MAX_QUERY_LENGTH) {
 			return $this->create_json_response([]);
 		}
