@@ -267,7 +267,7 @@ class ajax_search
 		}
 
 		// Check if search is enabled, user has permission, and not a bot
-		if (!$this->config['load_search'] || !$this->auth->acl_get('u_search') || !empty($this->user->data['is_bot'])) {
+		if (empty($this->config['load_search']) || !$this->auth->acl_get('u_search') || !empty($this->user->data['is_bot'])) {
 			return $this->create_json_response(['error' => 'Search unavailable'], 403);
 		}
 
@@ -388,7 +388,7 @@ class ajax_search
 		$topic_rows = $this->db->sql_fetchrowset($result);
 		$this->db->sql_freeresult($result);
 
-		return $topic_rows;
+		return is_array($topic_rows) ? $topic_rows : [];
 	}
 
 	/**
