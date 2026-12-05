@@ -1,4 +1,11 @@
 services:
+  mdaszuta.topicsearch.search_helper:
+    class: mdaszuta\topicsearch\service\search_helper
+    arguments:
+      - '@auth'
+      - '@config'
+      - '@user'
+
   mdaszuta.topicsearch.ajax_search:
     class: mdaszuta\topicsearch\controller\ajax_search
     arguments:
@@ -6,8 +13,8 @@ services:
       - '@request'
       - '@user'
       - '@auth'
-      - '@config'
       - '@content.visibility'
+      - '@mdaszuta.topicsearch.search_helper'
 
   mdaszuta.topicsearch.listener:
     class: mdaszuta\topicsearch\event\main_listener
@@ -16,8 +23,6 @@ services:
       - '@controller.helper'
       - '@path_helper'
       - '@language'
-      - '@auth'
-      - '@config'
-      - '@user'
+      - '@mdaszuta.topicsearch.search_helper'
     tags:
       - { name: event.listener }

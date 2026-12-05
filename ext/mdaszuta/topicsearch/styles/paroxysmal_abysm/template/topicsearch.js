@@ -2,8 +2,8 @@
 	"use strict";
 
 	const DEBOUNCE_DELAY_MS = 150;
-	const MIN_QUERY_LENGTH = 2;
-	const MAX_QUERY_LENGTH = 100;
+	const DEFAULT_MIN_QUERY_LENGTH = 2;
+	const DEFAULT_MAX_QUERY_LENGTH = 100;
 	const MAX_CACHE_ENTRIES = 50;
 
 	const searchBox = document.getElementById('search-box-keywords');	// The search input element
@@ -20,6 +20,8 @@
 	searchBox.setAttribute('aria-expanded', 'false');
 
 	let config, normalizationMap;
+	let minQueryLength = DEFAULT_MIN_QUERY_LENGTH;
+	let maxQueryLength = DEFAULT_MAX_QUERY_LENGTH;
 	let configInitialized = false;
 
 	/**
@@ -37,8 +39,20 @@
 		try {
 			const configScript = document.getElementById('topicsearch-config');
 			if ( configScript ) {
-				config = JSON.parse(configScript.textContent);
+				config = JSON.parse(configScript.textContent) || {};
 				normalizationMap = config.normalizationMap || {};
+
+				const parsedMin = Number(config.minQueryLength);
+				const parsedMax = Number(config.maxQueryLength);
+				const validMin = (Number.isInteger(parsedMin) && parsedMin > 0)
+					? parsedMin
+					: DEFAULT_MIN_QUERY_LENGTH;
+				const validMax = (Number.isInteger(parsedMax) && parsedMax >= validMin)
+					? parsedMax
+					: Math.max(DEFAULT_MAX_QUERY_LENGTH, validMin);
+
+				minQueryLength = validMin;
+				maxQueryLength = validMax;
 			}
 		} catch (e) {
 			console.warn('Failed to parse topic search configuration and normalization map JSON:', e);
@@ -84,8 +98,9 @@
 	 * Check whether query length (in Unicode code points, matching PHP's utf8_strlen) falls within the allowed search bounds.
 	 */
 	function isValidQueryLength(query) {
+		initConfigAndNormalization();
 		const length = Array.from(query).length;
-		return length >= MIN_QUERY_LENGTH && length <= MAX_QUERY_LENGTH;
+		return length >= minQueryLength && length <= maxQueryLength;
 	}
 
 	/**
@@ -526,7 +541,6 @@
 		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
 		debounceTimer = setTimeout(() => {
-			initConfigAndNormalization();
 			fetchResults(query);
 		}, DEBOUNCE_DELAY_MS); // Wait DEBOUNCE_DELAY_MS after user stops typing
 	});

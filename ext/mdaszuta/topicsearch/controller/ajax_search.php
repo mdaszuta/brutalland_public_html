@@ -8,7 +8,7 @@ use phpbb\request\request_interface;
 use phpbb\db\driver\driver_interface;
 use phpbb\user;
 use phpbb\auth\auth;
-use phpbb\config\config;
+use mdaszuta\topicsearch\service\search_helper;
 use phpbb\content_visibility;
 
 class ajax_search
@@ -17,8 +17,8 @@ class ajax_search
 	protected $request;
 	protected $user;
 	protected $auth;
-	protected $config;
 	protected $content_visibility;
+	protected $search_helper;
 
 	// Storage HTML entities written by phpBB's htmlspecialchars(..., ENT_COMPAT) in topic_title.
 	private const HTML_ENTITIES = [
@@ -28,8 +28,6 @@ class ajax_search
 		'&amp;'  => '&', // IMPORTANT: '&amp;' MUST remain last so double-encoded literals like '&amp;quot;' decode to '&quot;', not '"'.
 	];
 
-	private const MIN_QUERY_LENGTH = 2;
-	private const MAX_QUERY_LENGTH = 100;
 	private const MAX_RESULTS = 20;
 
 	private const RATE_WINDOW = 60; // 60 seconds
@@ -46,33 +44,17 @@ class ajax_search
 	 * @param request_interface $request Request handler instance
 	 * @param user $user User object
 	 * @param auth $auth Authentication system
-	 * @param config $config Configuration object
 	 * @param content_visibility $content_visibility Content visibility service for handling topic visibility based on user permissions
+	 * @param search_helper $search_helper Search helper instance
 	 */
-	public function __construct(driver_interface $db, request_interface $request, user $user, auth $auth, config $config, content_visibility $content_visibility)
+	public function __construct(driver_interface $db, request_interface $request, user $user, auth $auth, content_visibility $content_visibility, search_helper $search_helper)
 	{
 		$this->db      = $db;
 		$this->request = $request;
 		$this->user    = $user;
 		$this->auth    = $auth;
-		$this->config  = $config;
 		$this->content_visibility = $content_visibility;
-	}
-
-	/**
-	 * Get the normalization map for special character replacements.
-	 * This map is used to ensure that both PHP and SQL use the same normalization rules
-	 * for case-insensitive and special character-insensitive comparisons.
-	 * The map is loaded from a configuration file.
-	 * @return array<string, string> The normalization map
-	 */
-	private function get_normalization_map(): array
-	{
-		static $normalization_map = null;
-		if ($normalization_map === null) {
-			$normalization_map = require __DIR__ . '/../config/normalization_map.php';
-		}
-		return $normalization_map;
+		$this->search_helper = $search_helper;
 	}
 
 	/**
@@ -102,7 +84,7 @@ class ajax_search
 		if (self::is_ascii($str)) {
 			return utf8_strtolower($str); // ASCII -> just lowercase
 		}
-		return utf8_encode_ucr(strtr(utf8_strtolower($str), $this->get_normalization_map()));
+		return utf8_encode_ucr(strtr(utf8_strtolower($str), $this->search_helper->get_normalization_map()));
 	}
 
 	/**
@@ -147,7 +129,7 @@ class ajax_search
 	 */
 	private function build_normalized_title_sql(string $column_title, string $normalized_search): string
 	{
-		$map = $this->get_normalization_map();
+		$map = $this->search_helper->get_normalization_map();
 		$sql = "LOWER($column_title)";
 		$prune = self::is_ascii($normalized_search);
 
@@ -267,7 +249,7 @@ class ajax_search
 		}
 
 		// Check if search is enabled, user has permission, and not a bot
-		if (empty($this->config['load_search']) || !$this->auth->acl_get('u_search') || !empty($this->user->data['is_bot'])) {
+		if (!$this->search_helper->is_enabled()) {
 			return $this->create_json_response(['error' => 'Search unavailable'], 403);
 		}
 
@@ -281,7 +263,7 @@ class ajax_search
 		$raw_query = (string) $this->request->variable('q', '', true);
 		$query = trim(htmlspecialchars_decode($raw_query, ENT_COMPAT));
 		$query_len = utf8_strlen($query);
-		if ($query_len < self::MIN_QUERY_LENGTH || $query_len > self::MAX_QUERY_LENGTH) {
+		if (!$this->search_helper->is_valid_query_length($query_len)) {
 			return $this->create_json_response([]);
 		}
 

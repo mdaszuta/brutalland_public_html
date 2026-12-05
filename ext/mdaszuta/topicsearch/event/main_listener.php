@@ -8,9 +8,7 @@ use phpbb\template\template;
 use phpbb\controller\helper as controller_helper;
 use phpbb\path_helper;
 use phpbb\language\language;
-use phpbb\auth\auth;
-use phpbb\config\config;
-use phpbb\user;
+use mdaszuta\topicsearch\service\search_helper;
 
 class main_listener implements EventSubscriberInterface
 {
@@ -18,27 +16,21 @@ class main_listener implements EventSubscriberInterface
     protected $controller_helper;
     protected $path_helper;
     protected $language;
-    protected $auth;
-    protected $config;
-    protected $user;
+    protected $search_helper;
 
     public function __construct(
         template $template,
         controller_helper $controller_helper,
         path_helper $path_helper,
         language $language,
-        auth $auth,
-        config $config,
-        user $user
+        search_helper $search_helper
     )
     {
         $this->template          = $template;
         $this->controller_helper = $controller_helper;
         $this->path_helper       = $path_helper;
         $this->language          = $language;
-        $this->auth              = $auth;
-        $this->config            = $config;
-        $this->user              = $user;
+        $this->search_helper     = $search_helper;
     }
 
     public static function getSubscribedEvents(): array
@@ -51,19 +43,9 @@ class main_listener implements EventSubscriberInterface
 
     public function add_topicsearch_assets(): void
     {
-        $enabled = !empty($this->config['load_search'])
-            && $this->auth->acl_get('u_search')
-            && empty($this->user->data['is_bot']);
-
-        if (!$enabled)
+        if (!$this->search_helper->is_enabled())
         {
             return;
-        }
-
-        static $normalization_map = null;
-        if ($normalization_map === null)
-        {
-            $normalization_map = require __DIR__ . '/../config/normalization_map.php';
         }
 
         // Third param false ensures raw '&' instead of '&amp;' for JS fetch()
@@ -74,7 +56,9 @@ class main_listener implements EventSubscriberInterface
         $topicsearch_config = [
             'ajaxUrl'          => $ajax_url,
             'rootPath'         => $root_path,
-            'normalizationMap' => $normalization_map,
+            'minQueryLength'   => search_helper::MIN_QUERY_LENGTH,
+            'maxQueryLength'   => search_helper::MAX_QUERY_LENGTH,
+            'normalizationMap' => $this->search_helper->get_normalization_map(),
             'viewTopic'        => $this->language->lang('VIEW_TOPIC'),
             'viewNewestPost'   => $this->language->lang('VIEW_NEWEST_POST'),
             'jumpTo'           => $this->language->lang('JUMP_TO'),
