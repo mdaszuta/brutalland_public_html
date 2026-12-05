@@ -20,6 +20,14 @@ class ajax_search
 	protected $config;
 	protected $content_visibility;
 
+	// Storage HTML entities written by phpBB's htmlspecialchars(..., ENT_COMPAT) in topic_title.
+	private const HTML_ENTITIES = [
+		'&quot;' => '"',
+		'&lt;'   => '<',
+		'&gt;'   => '>',
+		'&amp;'  => '&', // IMPORTANT: '&amp;' MUST remain last so double-encoded literals like '&amp;quot;' decode to '&quot;', not '"'.
+	];
+
 	private const MIN_QUERY_LENGTH = 2;
 	private const MAX_QUERY_LENGTH = 100;
 	private const MAX_RESULTS = 20;
@@ -101,7 +109,7 @@ class ajax_search
 	 * Check whether replacing a special character with $replacement in a topic title
 	 * can possibly create a match for $normalized_search.
 	 * @param string $normalized_search    Already-normalized search string (before SQL/LIKE escaping)
-	 * @param string $replacement          ASCII replacement value from normalization_map.php
+	 * @param string $replacement          ASCII replacement value from normalization_map.php and HTML_ENTITIES map
 	 * @return bool True if applying this REPLACE() call can affect the match result
 	 */
 	private static function replacement_can_match(string $normalized_search, string $replacement): bool
@@ -143,6 +151,19 @@ class ajax_search
 		$sql = "LOWER($column_title)";
 		$prune = self::is_ascii($normalized_search);
 
+		// 1. Decode phpBB storage HTML entities before character normalization.
+		//    For pure ASCII queries, prune entities that can neither create a match for the decoded char
+		//    nor cause a false-positive match against the encoded entity (e.g. 'am' -> '&amp;', 'qu' -> '&quot;').
+		//    For non-ASCII queries, apply all entities to prevent accent-insensitive collation collisions (e.g. 'ót' -> '&quot;').
+		foreach (self::HTML_ENTITIES as $entity => $char) {
+			if ($prune && !str_contains($normalized_search, $char) && !self::replacement_can_match($normalized_search, $entity)) { continue; }
+
+			$entity_escaped = $this->db->sql_escape($entity);
+			$char_escaped = $this->db->sql_escape($char);
+			$sql = "REPLACE($sql, '$entity_escaped', '$char_escaped')";
+		}
+
+		// 2. Apply custom non-ASCII -> lowercase ASCII normalization map.
 		foreach ($map as $map_from => $map_to) {
 			if ($prune && !self::replacement_can_match($normalized_search, $map_to)) { continue; }
 
@@ -256,9 +277,10 @@ class ajax_search
 		}
 
 		// Get the search query from the request and validate its decoded character length
-		// (request->variable() HTML-encodes characters like & -> &amp; and " -> &quot;, which we keep for SQL matching)
-		$query = trim((string) $this->request->variable('q', '', true));
-		$query_len = utf8_strlen(html_entity_decode($query, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		// Decode HTML entities added by request->variable() (ENT_COMPAT) so length validation and SQL matching operate on actual user characters
+		$raw_query = (string) $this->request->variable('q', '', true);
+		$query = trim(htmlspecialchars_decode($raw_query, ENT_COMPAT));
+		$query_len = utf8_strlen($query);
 		if ($query_len < self::MIN_QUERY_LENGTH || $query_len > self::MAX_QUERY_LENGTH) {
 			return $this->create_json_response([]);
 		}
