@@ -10,27 +10,15 @@ use phpbb\path_helper;
 use phpbb\language\language;
 use mdaszuta\topicsearch\service\search_helper;
 
-class main_listener implements EventSubscriberInterface
+final class main_listener implements EventSubscriberInterface
 {
-    protected $template;
-    protected $controller_helper;
-    protected $path_helper;
-    protected $language;
-    protected $search_helper;
-
     public function __construct(
-        template $template,
-        controller_helper $controller_helper,
-        path_helper $path_helper,
-        language $language,
-        search_helper $search_helper
-    )
-    {
-        $this->template          = $template;
-        $this->controller_helper = $controller_helper;
-        $this->path_helper       = $path_helper;
-        $this->language          = $language;
-        $this->search_helper     = $search_helper;
+        private template $template,
+        private controller_helper $controller_helper,
+        private path_helper $path_helper,
+        private language $language,
+        private search_helper $search_helper,
+    ) {
     }
 
     public static function getSubscribedEvents(): array

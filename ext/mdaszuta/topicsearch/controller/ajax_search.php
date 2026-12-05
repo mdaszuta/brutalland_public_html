@@ -8,18 +8,11 @@ use phpbb\request\request_interface;
 use phpbb\db\driver\driver_interface;
 use phpbb\user;
 use phpbb\auth\auth;
-use mdaszuta\topicsearch\service\search_helper;
 use phpbb\content_visibility;
+use mdaszuta\topicsearch\service\search_helper;
 
-class ajax_search
+final class ajax_search
 {
-	protected $db;
-	protected $request;
-	protected $user;
-	protected $auth;
-	protected $content_visibility;
-	protected $search_helper;
-
 	// Storage HTML entities written by phpBB's htmlspecialchars(..., ENT_COMPAT) in topic_title.
 	private const HTML_ENTITIES = [
 		'&quot;' => '"',
@@ -39,22 +32,22 @@ class ajax_search
 
 	/**
 	 * Constructor for the ajax_search class.
-	 * Initializes the database driver, request handler, user object, auth system, configuration object, and content visibility handler.
+	 * Initializes the database driver, request handler, user object, auth system, content visibility handler, and search helper.
 	 * @param driver_interface $db Database driver instance
 	 * @param request_interface $request Request handler instance
 	 * @param user $user User object
 	 * @param auth $auth Authentication system
 	 * @param content_visibility $content_visibility Content visibility service for handling topic visibility based on user permissions
-	 * @param search_helper $search_helper Search helper instance
+	 * @param search_helper $search_helper Shared topic search helper (availability, query bounds, normalization map)
 	 */
-	public function __construct(driver_interface $db, request_interface $request, user $user, auth $auth, content_visibility $content_visibility, search_helper $search_helper)
-	{
-		$this->db      = $db;
-		$this->request = $request;
-		$this->user    = $user;
-		$this->auth    = $auth;
-		$this->content_visibility = $content_visibility;
-		$this->search_helper = $search_helper;
+	public function __construct(
+		private driver_interface $db,
+		private request_interface $request,
+		private user $user,
+		private auth $auth,
+		private content_visibility $content_visibility,
+		private search_helper $search_helper,
+	) {
 	}
 
 	/**

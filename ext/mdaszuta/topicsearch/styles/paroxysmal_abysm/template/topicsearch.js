@@ -2,8 +2,6 @@
 	"use strict";
 
 	const DEBOUNCE_DELAY_MS = 150;
-	const DEFAULT_MIN_QUERY_LENGTH = 2;
-	const DEFAULT_MAX_QUERY_LENGTH = 100;
 	const MAX_CACHE_ENTRIES = 50;
 
 	const searchBox = document.getElementById('search-box-keywords');	// The search input element
@@ -20,39 +18,41 @@
 	searchBox.setAttribute('aria-expanded', 'false');
 
 	let config, normalizationMap;
-	let minQueryLength = DEFAULT_MIN_QUERY_LENGTH;
-	let maxQueryLength = DEFAULT_MAX_QUERY_LENGTH;
+	let minQueryLength = null;
+	let maxQueryLength = null;
 	let configInitialized = false;
 
 	/**
-	 * Initialize config (language, ajaxUrl, rootPath), and normalization map from the script tag.
+	 * Initialize config (language, ajaxUrl, rootPath, query length bounds) and normalization map from the script tag.
 	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
-	 * It sets up the `config` object and `normalizationMap` for character normalization.
-	 * The normalization map is used to handle special character mappings (e.g., 'æ' -> 'ae').
+	 * It sets up the `config` object, `normalizationMap` for character normalization (e.g., 'æ' -> 'ae'),
+	 * and server-defined query length limits.
 	 */
-
 	function initConfigAndNormalization() {
 		if ( configInitialized ) return; // Already initialized
 
 		config = {};
 		normalizationMap = {};
+		minQueryLength = null;
+		maxQueryLength = null;
+
 		try {
 			const configScript = document.getElementById('topicsearch-config');
-			if ( configScript ) {
+			if ( !configScript ) {
+				console.warn('Topic search configuration script #topicsearch-config not found.');
+			} else {
 				config = JSON.parse(configScript.textContent) || {};
 				normalizationMap = config.normalizationMap || {};
 
-				const parsedMin = Number(config.minQueryLength);
-				const parsedMax = Number(config.maxQueryLength);
-				const validMin = (Number.isInteger(parsedMin) && parsedMin > 0)
-					? parsedMin
-					: DEFAULT_MIN_QUERY_LENGTH;
-				const validMax = (Number.isInteger(parsedMax) && parsedMax >= validMin)
-					? parsedMax
-					: Math.max(DEFAULT_MAX_QUERY_LENGTH, validMin);
-
-				minQueryLength = validMin;
-				maxQueryLength = validMax;
+				if (
+					Number.isInteger(config.minQueryLength) && config.minQueryLength > 0 &&
+					Number.isInteger(config.maxQueryLength) && config.maxQueryLength >= config.minQueryLength
+				) {
+					minQueryLength = config.minQueryLength;
+					maxQueryLength = config.maxQueryLength;
+				} else {
+					console.warn('Topic search configuration is missing valid minQueryLength/maxQueryLength.');
+				}
 			}
 		} catch (e) {
 			console.warn('Failed to parse topic search configuration and normalization map JSON:', e);
@@ -99,6 +99,9 @@
 	 */
 	function isValidQueryLength(query) {
 		initConfigAndNormalization();
+		if ( minQueryLength === null || maxQueryLength === null ) {
+			return false;
+		}
 		const length = Array.from(query).length;
 		return length >= minQueryLength && length <= maxQueryLength;
 	}
