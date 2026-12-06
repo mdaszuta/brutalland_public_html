@@ -68,7 +68,7 @@ final class ajax_search
 	 * This function converts the string to lowercase and replaces special characters
 	 * according to the normalization map defined in config/normalization_map.php.
 	 * It ensures that both PHP and SQL use the same normalization rules.
-	 * Ensures conversion of 4-byte UTF-8 characters to their Unicode code points (by using utf8_encode_ucr).
+	 * Ensures conversion of 4-byte UTF-8 characters to NCR (Numeric Character Reference), by using utf8_encode_ucr.
 	 * @param string $str The input search string
 	 * @return string The normalized search string
 	 */
@@ -438,7 +438,8 @@ final class ajax_search
 					WHEN sub.normalized_title LIKE '$like_prefix' THEN 1
 					ELSE 2
 				END,
-				sub.topic_title ASC
+				sub.topic_title ASC,
+				sub.topic_id DESC
 		";
 	}
 

@@ -335,7 +335,7 @@
 			topicLink.appendChild(highlightMatch(String(topic.title ?? ''), query, queryChars, normalizedQuery, normalizedQueryOffsetMap));
 
 			const metaSpan = document.createElement('span');
-			metaSpan.className = 'flex meta m-list-left-bottom';
+			metaSpan.className = `flex meta m-list-left-bottom`;
 
 			const forumLink = document.createElement('a');
 			forumLink.href = forumUrl;

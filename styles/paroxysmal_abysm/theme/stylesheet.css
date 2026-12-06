@@ -2191,6 +2191,16 @@ img.postimage,
 	border-radius: 3px;
 }
 
+.posthilit:has(+ .posthilit) {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.posthilit + .posthilit {
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
 /* end of BORDERS */
 
 /* Cookie consent */
