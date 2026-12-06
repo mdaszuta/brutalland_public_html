@@ -8,6 +8,7 @@
 	const resultBox = document.getElementById('autocomplete');			// The container where autocomplete results are displayed
 	const statusBox = document.getElementById('autocomplete-status');	// The ARIA live region for announcing results to screen readers
 	let activeIndex = -1;												// Tracks the currently highlighted result for keyboard navigation
+	let activeItem = null;												// The currently highlighted result item (DOM element) for keyboard navigation
 
 	if ( !searchBox || !resultBox ) return;
 
@@ -563,26 +564,30 @@
 	 * ArrowDown/ArrowUp: Navigate through results
 	 * Enter: Select the currently highlighted result
 	 * Escape: Clear the search box and hide results
+	 * This allows users to navigate the autocomplete results using the keyboard for better accessibility and user experience.
 	 */
 	searchBox.addEventListener('keydown', function (e) {
 		if ( e.key === 'Escape' ) {
 			this.value = '';
 			cancelPendingSearch();
 			hideResultsBox();
-
 			return;
 		}
 
-		const items = resultBox.querySelectorAll('.autocomplete-item');
+		const isArrow = (e.key === 'ArrowDown' || e.key === 'ArrowUp');
+		if ( !isArrow && e.key !== 'Enter' ) return;
+		if ( !resultBox.classList.contains('is-open') ) return;
+
+		const items = resultBox.children;
 		if ( !items.length ) return;
 
-		if ( (e.key === 'ArrowDown' || e.key === 'ArrowUp') && resultBox.classList.contains('is-open') ) {
+		if ( isArrow ) {
 			e.preventDefault();
 			activeIndex = (e.key === 'ArrowDown')
 				? (activeIndex + 1) % items.length
 				: (activeIndex <= 0 ? items.length - 1 : activeIndex - 1);
 			updateActive(items);
-		} else if ( e.key === 'Enter' && activeIndex >= 0 ) {
+		} else if ( activeIndex >= 0 ) {
 			e.preventDefault();
 			const link = items[activeIndex]?.querySelector('a.topictitle');
 			if ( link ) { window.location.href = link.href; }
@@ -615,17 +620,19 @@
 	 * It also updates ARIA attributes to improve accessibility for screen readers.
 	 */
 	function updateActive(items) {
-		items.forEach((item) => {
-			item.classList.remove('active');
-			item.setAttribute('aria-selected', 'false');
-		});
-		if ( activeIndex >= 0 && items[activeIndex] ) {
-			const activeItem = items[activeIndex];
-			activeItem.classList.add('active');
-			activeItem.setAttribute('aria-selected', 'true');
-			activeItem.scrollIntoView({ block: 'nearest' });
+		if ( activeItem ) {
+			activeItem.classList.remove('active');
+			activeItem.setAttribute('aria-selected', 'false');
+			activeItem = null;
+		}
 
-			searchBox.setAttribute('aria-activedescendant', activeItem.id);
+		const nextItem = (activeIndex >= 0) ? items[activeIndex] : null;
+		if ( nextItem ) {
+			nextItem.classList.add('active');
+			nextItem.setAttribute('aria-selected', 'true');
+			nextItem.scrollIntoView({ block: 'nearest' });
+			searchBox.setAttribute('aria-activedescendant', nextItem.id);
+			activeItem = nextItem;
 		} else {
 			searchBox.removeAttribute('aria-activedescendant');
 		}
@@ -638,13 +645,15 @@
 	 * This is important for accessibility and user experience, as it prevents stale state from previous searches.
 	 */
 	function resetActiveIndex() {
-		const activeItems = resultBox.querySelectorAll('.autocomplete-item.active, .autocomplete-item[aria-selected="true"]');
-		activeItems.forEach(item => {
-			item.classList.remove('active');
-			item.setAttribute('aria-selected', 'false');
-		});
-		activeIndex = -1;
-		searchBox.removeAttribute('aria-activedescendant');
+		if ( activeItem ) {
+			activeItem.classList.remove('active');
+			activeItem.setAttribute('aria-selected', 'false');
+			activeItem = null;
+		}
+		if ( activeIndex !== -1 ) {
+			activeIndex = -1;
+			searchBox.removeAttribute('aria-activedescendant');
+		}
 	}
 
 	searchBox.addEventListener('click', resetActiveIndex);
