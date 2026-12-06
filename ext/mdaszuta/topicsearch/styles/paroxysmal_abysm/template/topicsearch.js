@@ -281,7 +281,7 @@
 	 * - Announces the number of results to screen readers
 	 */
 	function renderResults(data, query) {
- 		const results = data?.topics;
+		const results = data?.topics;
 
 		if ( !Array.isArray(results) ) {
 			console.warn("Unexpected data format from server:", data);
@@ -529,7 +529,7 @@
 
 	/**
 	 * Event handler: triggers when user types in the search box.
-	 * Debounces the input and fetches results if query is long enough.
+	 * Debounces the input and fetches results if query length is within valid bounds.
 	 */
 	let debounceTimer = null; // Debounce timer ID used to delay fetch calls during fast typing
 
@@ -648,6 +648,8 @@
 	 * It also ensures that the results box does not remain open when the user clicks elsewhere on the page.
 	 */
 	document.addEventListener('click', (e) => {
+		if ( resultBox.style.display === 'none' && !debounceTimer && !abortController ) return;
+
 		if ( !resultBox.contains(e.target) && e.target !== searchBox ) {
 			cancelPendingSearch();
 			hideResultsBox();
