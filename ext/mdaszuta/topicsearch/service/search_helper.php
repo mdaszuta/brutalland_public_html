@@ -19,7 +19,7 @@ final class search_helper
         private auth $auth,
         private config $config,
         private user $user,
-	) {
+    ) {
     }
 
     /**

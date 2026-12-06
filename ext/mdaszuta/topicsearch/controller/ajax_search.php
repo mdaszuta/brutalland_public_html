@@ -84,7 +84,7 @@ final class ajax_search
 	 * Check whether replacing a special character with $replacement in a topic title
 	 * can possibly create a match for $normalized_search.
 	 * @param string $normalized_search    Already-normalized search string (before SQL/LIKE escaping)
-	 * @param string $replacement          ASCII replacement value from normalization_map.php and HTML_ENTITIES map
+	 * @param string $replacement          ASCII replacement value from normalization_map.php or HTML_ENTITIES map key
 	 * @return bool True if applying this REPLACE() call can affect the match result
 	 */
 	private static function replacement_can_match(string $normalized_search, string $replacement): bool

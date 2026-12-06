@@ -1,6 +1,8 @@
 (function(window, document) {
 	"use strict";
 
+	const pluralRules = new Intl.PluralRules(document.documentElement.lang || 'en'); // Use the document's language for proper pluralization in status announcements
+
 	const DEBOUNCE_DELAY_MS = 150;
 	const MAX_CACHE_ENTRIES = 50;
 
@@ -291,6 +293,7 @@
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
 		const { queryChars, normalizedQuery, normalizedQueryOffsetMap } = prepareNormalizedQuery(query);
 		const rootPath = (typeof config.rootPath === 'string' && config.rootPath !== '') ? config.rootPath : './';
+		let topTitle = '';
 
 		results.forEach((topic, index) => {
 			const topicId = Number(topic.id);
@@ -298,6 +301,8 @@
 			const lastPostId = Number(topic.topic_last_post_id);
 
 			if ( !Number.isInteger(topicId) || !Number.isInteger(topicForumId) || !Number.isInteger(lastPostId) ) return;
+
+			if ( !topTitle ) { topTitle = String(topic.title ?? ''); }
 
 			const item = document.createElement('div');
 			const rowClass = (index % 2 === 0) ? 'm-row2' : 'm-row1'; // Alternate row styling
@@ -383,17 +388,17 @@
 
 		resultBox.replaceChildren(fragment); // Clear previous results and append to DOM once
 
-		const hasResults = resultBox.children.length > 0;
+		const renderedCount = resultBox.children.length;
+		const hasResults = renderedCount > 0;
 		resultBox.style.display = hasResults ? 'block' : 'none'; // Show or hide box
 		searchBox.setAttribute('aria-expanded', hasResults ? 'true' : 'false');
 
-		// Announce results to screen readers
+		// Announce results to screen readers using ARIA live region
 		if ( statusBox ) {
-			const topTitle = results[0]?.title ?? '';
-			statusBox.textContent =
-				results.length === 0 ? 'No topics found.'
-				: results.length === 1 ? `1 topic found: ${topTitle}. Use arrow keys to navigate.`
-				: `${results.length} topics found. Use arrow keys to navigate. Top result: ${topTitle}.`;
+			const statusTemplate = renderedCount === 0 ? config.statusNone
+				: renderedCount === 1 ? config.statusOne
+				: (pluralRules.select(renderedCount) === 'few' ? config.statusFew : config.statusMany);
+			statusBox.textContent = (statusTemplate || '').replace('%1$d', renderedCount).replace(/%2\$s|%s/, () => topTitle);
 		}
 	}
 
