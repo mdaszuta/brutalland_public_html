@@ -30,8 +30,9 @@ if (empty($lang) || !is_array($lang))
 //
 
 $lang = array_merge($lang, [
-	'TOPICSEARCH_STATUS_NONE' => 'No topics found.',
-	'TOPICSEARCH_STATUS_ONE'  => '1 topic found: %s. Use arrow keys to navigate.',
-	'TOPICSEARCH_STATUS_FEW'  => '%1$d topics found. Use arrow keys to navigate. Top result: %2$s.',
-	'TOPICSEARCH_STATUS_MANY' => '%1$d topics found. Use arrow keys to navigate. Top result: %2$s.',
+	'TOPICSEARCH_STATUS' => [
+		0 => 'No topics found.',
+		1 => '1 topic found: %2$s. Use arrow keys to navigate.',
+		2 => '%1$d topics found. Use arrow keys to navigate. Top result: %2$s.',
+	],
 ]);
