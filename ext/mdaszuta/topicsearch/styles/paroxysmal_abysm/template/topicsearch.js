@@ -386,7 +386,7 @@
 		resultBox.replaceChildren(fragment); // Clear previous results and append to DOM once
 
 		const hasResults = resultBox.children.length > 0;
-		resultBox.style.display = hasResults ? 'block' : 'none'; // Show or hide box
+		resultBox.classList.toggle('is-open', hasResults); // Show or hide box
 		searchBox.setAttribute('aria-expanded', hasResults ? 'true' : 'false');
 
 		// Announce server-localized status (using phpBB PLURAL_RULE) to screen readers
@@ -459,7 +459,8 @@
 			return;
 		}
 
-		abortController = new AbortController();
+		const controller = new AbortController();
+		abortController = controller;
 
 		// Determine the correct separator for query parameters based on whether the URL already has a '?'
 		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
@@ -469,7 +470,7 @@
 			headers: {
 				'X-Requested-With': 'XMLHttpRequest'
 			},
-			signal: abortController.signal, // Pass the abort signal
+			signal: controller.signal, // Pass the abort signal
 		})
 		.then(async res => {
 			const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -524,6 +525,11 @@
 					hideResultsBox(); // Hide results box on error if this is the latest request
 				}
 			}
+		})
+		.finally(() => {
+			if ( abortController === controller ) {
+				abortController = null;
+			}
 		});
 	}
 
@@ -547,6 +553,7 @@
 		if ( debounceTimer ) { clearTimeout(debounceTimer); } // Clear previous timer
 
 		debounceTimer = setTimeout(() => {
+			debounceTimer = null;
 			fetchResults(query);
 		}, DEBOUNCE_DELAY_MS); // Wait DEBOUNCE_DELAY_MS after user stops typing
 	});
@@ -569,7 +576,7 @@
 		const items = resultBox.querySelectorAll('.autocomplete-item');
 		if ( !items.length ) return;
 
-		if ( (e.key === 'ArrowDown' || e.key === 'ArrowUp') && resultBox.style.display !== 'none' ) {
+		if ( (e.key === 'ArrowDown' || e.key === 'ArrowUp') && resultBox.classList.contains('is-open') ) {
 			e.preventDefault();
 			activeIndex = (e.key === 'ArrowDown')
 				? (activeIndex + 1) % items.length
@@ -648,11 +655,14 @@
 	 * It also ensures that the results box does not remain open when the user clicks elsewhere on the page.
 	 */
 	document.addEventListener('click', (e) => {
-		if ( resultBox.style.display === 'none' && !debounceTimer && !abortController ) return;
+		const isOpen = resultBox.classList.contains('is-open');
+		if ( !isOpen && !debounceTimer && !abortController ) return;
 
 		if ( !resultBox.contains(e.target) && e.target !== searchBox ) {
 			cancelPendingSearch();
-			hideResultsBox();
+			if ( isOpen ) {
+				hideResultsBox();
+			}
 		}
 	});
 
@@ -679,7 +689,7 @@
 	 * - Resets keyboard active index and removes aria-activedescendant
 	 */
 	function hideResultsBox() {
-		resultBox.style.display = 'none';
+		resultBox.classList.remove('is-open');
 		searchBox.setAttribute('aria-expanded', 'false');
 		resultBox.replaceChildren();
 		if ( statusBox ) { statusBox.textContent = ''; }

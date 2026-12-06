@@ -3,6 +3,10 @@
 	display: none;
 }
 
+.autocomplete-results.is-open {
+	display: block;
+}
+
 .autocomplete-item.active {
 	background-color: rgba(0, 0, 0, 0.35);
 }
