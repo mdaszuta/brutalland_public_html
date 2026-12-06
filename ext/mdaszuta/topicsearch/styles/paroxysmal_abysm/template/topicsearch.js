@@ -1,8 +1,6 @@
 (function(window, document) {
 	"use strict";
 
-	const pluralRules = new Intl.PluralRules(document.documentElement.lang || 'en'); // Use the document's language for proper pluralization in status announcements
-
 	const DEBOUNCE_DELAY_MS = 150;
 	const MAX_CACHE_ENTRIES = 50;
 
@@ -282,9 +280,11 @@
 	 * - Updates the result box visibility based on the number of results
 	 * - Announces the number of results to screen readers
 	 */
-	function renderResults(results, query) {
+	function renderResults(data, query) {
+ 		const results = data?.topics;
+
 		if ( !Array.isArray(results) ) {
-			console.warn("Unexpected data format from server:", results);
+			console.warn("Unexpected data format from server:", data);
 			return;
 		}
 
@@ -293,7 +293,6 @@
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
 		const { queryChars, normalizedQuery, normalizedQueryOffsetMap } = prepareNormalizedQuery(query);
 		const rootPath = (typeof config.rootPath === 'string' && config.rootPath !== '') ? config.rootPath : './';
-		let topTitle = '';
 
 		results.forEach((topic, index) => {
 			const topicId = Number(topic.id);
@@ -301,8 +300,6 @@
 			const lastPostId = Number(topic.topic_last_post_id);
 
 			if ( !Number.isInteger(topicId) || !Number.isInteger(topicForumId) || !Number.isInteger(lastPostId) ) return;
-
-			if ( !topTitle ) { topTitle = topic.title; }
 
 			const item = document.createElement('div');
 			const rowClass = (index % 2 === 0) ? 'm-row2' : 'm-row1'; // Alternate row styling
@@ -388,17 +385,13 @@
 
 		resultBox.replaceChildren(fragment); // Clear previous results and append to DOM once
 
-		const renderedCount = resultBox.children.length;
-		const hasResults = renderedCount > 0;
+		const hasResults = resultBox.children.length > 0;
 		resultBox.style.display = hasResults ? 'block' : 'none'; // Show or hide box
 		searchBox.setAttribute('aria-expanded', hasResults ? 'true' : 'false');
 
-		// Announce results to screen readers using ARIA live region
+		// Announce server-localized status (using phpBB PLURAL_RULE) to screen readers
 		if ( statusBox ) {
-			const statusTemplate = renderedCount === 0 ? config.statusNone
-				: renderedCount === 1 ? config.statusOne
-				: (pluralRules.select(renderedCount) === 'few' ? config.statusFew : config.statusMany);
-			statusBox.textContent = (statusTemplate || '').replace('%1$d', renderedCount).replace(/%2\$s|%s/, () => topTitle);
+			statusBox.textContent = (typeof data.status === 'string') ? data.status : '';
 		}
 	}
 
@@ -504,8 +497,8 @@
 			return res.json();
 		})
 		.then(data => {
-			// Validate that the response is an array of results
-			if ( !Array.isArray(data) ) {
+			// Validate that the response contains a topics array
+			if ( !data || typeof data !== 'object' || !Array.isArray(data.topics) ) {
 				console.warn("Unexpected search result format", data);
 				if ( version === currentVersion ) {
 					hideResultsBox();

@@ -5,6 +5,7 @@ namespace mdaszuta\topicsearch\service;
 
 use phpbb\auth\auth;
 use phpbb\config\config;
+use phpbb\language\language;
 use phpbb\user;
 
 final class search_helper
@@ -15,10 +16,13 @@ final class search_helper
     /** @var array<string, string>|null */
     private ?array $normalization_map = null;
 
+    private bool $ext_lang_loaded = false;
+
     public function __construct(
         private auth $auth,
         private config $config,
         private user $user,
+        private language $language,
     ) {
     }
 
@@ -44,6 +48,7 @@ final class search_helper
      * Lazily load and return the normalization map for special character replacements.
      * This map is used to ensure that PHP, SQL, and JS use the same normalization rules
      * for case-insensitive and special character-insensitive comparisons.
+     *
      * @return array<string, string> The normalization map
      */
     public function get_normalization_map(): array
@@ -54,5 +59,48 @@ final class search_helper
         }
 
         return $this->normalization_map;
+    }
+
+    /**
+     * Return UI language labels needed by the frontend script (from core phpBB language packs).
+     *
+     * @return array<string, string>
+     */
+    public function get_frontend_labels(): array
+    {
+        return [
+            'viewTopic'      => $this->language->lang('VIEW_TOPIC'),
+            'viewNewestPost' => $this->language->lang('VIEW_NEWEST_POST'),
+            'jumpTo'         => $this->language->lang('JUMP_TO'),
+            'forumSmall'     => $this->language->lang('FORUM_SMALL'),
+            'goToLastPost'   => $this->language->lang('GOTO_LAST_POST'),
+        ];
+    }
+
+    /**
+     * Format localized ARIA status announcement using phpBB's native PLURAL_RULE.
+     */
+    public function format_status_message(int $count, string $top_title = ''): string
+    {
+        $this->load_extension_lang();
+
+        if ($count <= 0)
+        {
+            return $this->language->lang('TOPICSEARCH_STATUS', 0);
+        }
+
+        return $this->language->lang('TOPICSEARCH_STATUS', $count, $top_title);
+    }
+
+    /**
+     * Lazily load the extension's language file once per request.
+     */
+    private function load_extension_lang(): void
+    {
+        if (!$this->ext_lang_loaded)
+        {
+            $this->language->add_lang('common', 'mdaszuta/topicsearch');
+            $this->ext_lang_loaded = true;
+        }
     }
 }

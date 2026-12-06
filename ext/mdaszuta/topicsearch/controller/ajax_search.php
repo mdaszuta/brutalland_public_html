@@ -38,7 +38,7 @@ final class ajax_search
 	 * @param user $user User object
 	 * @param auth $auth Authentication system
 	 * @param content_visibility $content_visibility Content visibility service for handling topic visibility based on user permissions
-	 * @param search_helper $search_helper Shared topic search helper (availability, query bounds, normalization map)
+	 * @param search_helper $search_helper Shared topic search helper (availability, query bounds, normalization map, language)
 	 */
 	public function __construct(
 		private driver_interface $db,
@@ -233,7 +233,7 @@ final class ajax_search
 	 * This method processes the search query, retrieves allowed forums,
 	 * normalizes the search string, and fetches matching topics from the database.
 	 * It returns a JSON response with the list of matching topics.
-	 * @return JsonResponse JSON response containing the search results
+	 * @return JsonResponse JSON response containing the search results detailed information and status message
 	 */
 	public function handle(): JsonResponse
 	{
@@ -257,13 +257,19 @@ final class ajax_search
 		$query = trim(htmlspecialchars_decode($raw_query, ENT_COMPAT));
 		$query_len = utf8_strlen($query);
 		if (!$this->search_helper->is_valid_query_length($query_len)) {
-			return $this->create_json_response([]);
+			return $this->create_json_response([
+				'topics' => [],
+				'status' => '',
+			]);
 		}
 
 		// Get list of allowed forums for current user
 		$allowed_forums = $this->get_allowed_forums();
 		if (empty($allowed_forums)) {
-			return $this->create_json_response([]);
+			return $this->create_json_response([
+				'topics' => [],
+				'status' => $this->search_helper->format_status_message(0),
+			]);
 		}
 
 		$normalized_search = $this->normalize_search_string($query);
@@ -297,7 +303,10 @@ final class ajax_search
 
 		// If no topics matched the search query, return an empty JSON response
 		if (empty($matched_topics)) {
-			return $this->create_json_response([]);
+			return $this->create_json_response([
+				'topics' => [],
+				'status' => $this->search_helper->format_status_message(0),
+			]);
 		}
 
 		// Determine if we need to track unread topics for the current user (only for logged-in users)
@@ -343,7 +352,10 @@ final class ajax_search
 			];
 		}
 
-		return $this->create_json_response($topics);
+		return $this->create_json_response([
+			'topics' => $topics,
+			'status' => $this->search_helper->format_status_message(count($topics), $topics[0]['title']),
+		]);
 	}
 
 	/**

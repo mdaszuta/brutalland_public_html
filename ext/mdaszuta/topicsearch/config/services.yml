@@ -5,6 +5,7 @@ services:
       - '@auth'
       - '@config'
       - '@user'
+      - '@language'
 
   mdaszuta.topicsearch.ajax_search:
     class: mdaszuta\topicsearch\controller\ajax_search
@@ -22,7 +23,6 @@ services:
       - '@template'
       - '@controller.helper'
       - '@path_helper'
-      - '@language'
       - '@mdaszuta.topicsearch.search_helper'
     tags:
       - { name: event.listener }

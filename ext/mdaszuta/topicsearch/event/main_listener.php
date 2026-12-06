@@ -7,7 +7,6 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use phpbb\template\template;
 use phpbb\controller\helper as controller_helper;
 use phpbb\path_helper;
-use phpbb\language\language;
 use mdaszuta\topicsearch\service\search_helper;
 
 final class main_listener implements EventSubscriberInterface
@@ -16,7 +15,6 @@ final class main_listener implements EventSubscriberInterface
         private template $template,
         private controller_helper $controller_helper,
         private path_helper $path_helper,
-        private language $language,
         private search_helper $search_helper,
     ) {
     }
@@ -36,28 +34,18 @@ final class main_listener implements EventSubscriberInterface
             return;
         }
 
-        $this->language->add_lang('common', 'mdaszuta/topicsearch');
         // Third param false ensures raw '&' instead of '&amp;' for JS fetch()
         $ajax_url = $this->controller_helper->route('mdaszuta_topicsearch_ajax', [], false);
         // Web-relative root path works reliably on nested routes like /help/faq or /app.php/...
         $root_path = $this->path_helper->get_web_root_path();
 
-        $topicsearch_config = [
+        $topicsearch_config = array_merge([
             'ajaxUrl'          => $ajax_url,
             'rootPath'         => $root_path,
             'minQueryLength'   => search_helper::MIN_QUERY_LENGTH,
             'maxQueryLength'   => search_helper::MAX_QUERY_LENGTH,
             'normalizationMap' => $this->search_helper->get_normalization_map(),
-            'viewTopic'        => $this->language->lang('VIEW_TOPIC'),
-            'viewNewestPost'   => $this->language->lang('VIEW_NEWEST_POST'),
-            'jumpTo'           => $this->language->lang('JUMP_TO'),
-            'forumSmall'       => $this->language->lang('FORUM_SMALL'),
-            'goToLastPost'     => $this->language->lang('GOTO_LAST_POST'),
-            'statusNone'       => $this->language->lang('TOPICSEARCH_STATUS_NONE'),
-            'statusOne'        => $this->language->lang('TOPICSEARCH_STATUS_ONE'),
-            'statusFew'        => $this->language->lang('TOPICSEARCH_STATUS_FEW'),
-            'statusMany'       => $this->language->lang('TOPICSEARCH_STATUS_MANY'),
-        ];
+        ], $this->search_helper->get_frontend_labels());
 
         $json_flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP;
 
