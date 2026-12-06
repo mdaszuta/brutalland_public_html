@@ -30,8 +30,10 @@ if (empty($lang) || !is_array($lang))
 //
 
 $lang = array_merge($lang, [
-	'TOPICSEARCH_STATUS_NONE' => 'Nie znaleziono żadnych tematów.',
-	'TOPICSEARCH_STATUS_ONE'  => 'Znaleziono 1 temat: %s. Użyj strzałek, aby nawigować.',
-	'TOPICSEARCH_STATUS_FEW'  => 'Znaleziono %1$d tematy. Użyj strzałek, aby nawigować. Pierwszy wynik: %2$s.',
-	'TOPICSEARCH_STATUS_MANY' => 'Znaleziono %1$d tematów. Użyj strzałek, aby nawigować. Pierwszy wynik: %2$s.',
+	'TOPICSEARCH_STATUS' => [
+		0 => 'Nie znaleziono żadnych tematów.',
+		1 => 'Znaleziono 1 temat: %2$s. Użyj strzałek, aby nawigować.',
+		2 => 'Znaleziono %1$d tematy. Użyj strzałek, aby nawigować. Pierwszy wynik: %2$s.',
+		3 => 'Znaleziono %1$d tematów. Użyj strzałek, aby nawigować. Pierwszy wynik: %2$s.',
+	],
 ]);

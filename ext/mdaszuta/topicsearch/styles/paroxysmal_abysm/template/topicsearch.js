@@ -302,7 +302,7 @@
 
 			if ( !Number.isInteger(topicId) || !Number.isInteger(topicForumId) || !Number.isInteger(lastPostId) ) return;
 
-			if ( !topTitle ) { topTitle = String(topic.title ?? ''); }
+			if ( !topTitle ) { topTitle = topic.title; }
 
 			const item = document.createElement('div');
 			const rowClass = (index % 2 === 0) ? 'm-row2' : 'm-row1'; // Alternate row styling

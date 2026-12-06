@@ -15,11 +15,6 @@
 	color: #32D635;
 }
 
-.autocomplete-item .m-list-left,
-.autocomplete-item.active .m-list-left {
-	/* transition: border-color 0.75s ease-out 0.1s; */
-}
-
 .autocomplete-item mark.posthilit {
 	padding: 0;
 }

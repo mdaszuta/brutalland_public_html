@@ -206,7 +206,7 @@ final class ajax_search
 			: 'u:' . $user_id;
 
 		$key = 'mdaszuta_topicsearch:rate:' . $bucket;
-		$now = (int) (hrtime(true) / 1000);
+		$now = intdiv(hrtime(true), 1000); // Current time in microseconds
 		$window_start = $now - (self::RATE_WINDOW * 1_000_000);
 
 		// Fetch the current request timestamps from APCu; if not found, initialize an empty array
