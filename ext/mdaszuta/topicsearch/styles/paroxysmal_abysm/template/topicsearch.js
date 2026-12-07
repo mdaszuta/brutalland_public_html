@@ -34,7 +34,7 @@
 		if ( configInitialized ) return; // Already initialized
 
 		config = {};
-		normalizationMap = {};
+		normalizationMap = new Map();
 		ajaxUrl = null;
 		minQueryLength = null;
 		maxQueryLength = null;
@@ -46,7 +46,9 @@
 				console.warn('Topic search configuration script #topicsearch-config not found.');
 			} else {
 				config = JSON.parse(configScript.textContent) || {};
-				normalizationMap = config.normalizationMap || {};
+				normalizationMap = (config.normalizationMap && typeof config.normalizationMap === 'object')
+					? new Map(Object.entries(config.normalizationMap))
+					: new Map();
 
 				const hasValidAjaxUrl = (typeof config.ajaxUrl === 'string' && config.ajaxUrl.trim() !== '');
 				const hasValidBounds = (
@@ -87,9 +89,7 @@
 		if ( charCache.has(ch) ) { return charCache.get(ch); }
 
 		const lowercaseCh = ch.toLowerCase();
-		const mapped = Object.prototype.hasOwnProperty.call(normalizationMap, ch)
-			? normalizationMap[ch]
-			: (Object.prototype.hasOwnProperty.call(normalizationMap, lowercaseCh) ? normalizationMap[lowercaseCh] : lowercaseCh);
+		const mapped = normalizationMap.get(ch) ?? normalizationMap.get(lowercaseCh) ?? lowercaseCh;
 		const normalized = mapped.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 		charCache.set(ch, normalized);
 
@@ -321,7 +321,6 @@
 			item.id = `autocomplete-item-${index}`;
 			item.setAttribute('role', 'option');
 			item.setAttribute('aria-selected', 'false');
-			item.setAttribute('data-index', String(index)); // For keyboard navigation
 
 			// Left side: topic title + forum name
 			const leftDiv = document.createElement('div');
