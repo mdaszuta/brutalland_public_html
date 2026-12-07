@@ -131,48 +131,66 @@
 	}
 
 	/**
-	 * Split query into Unicode code points, build its normalized string,
-	 * and map each UTF-16 position in normalizedQuery back to the corresponding index in queryChars.
-	 * Called once per query in renderResults() and passed to highlightMatch().
+	 * Precompute query metadata once per search render:
+	 * - ASCII fast-path flag (avoids re-running isAscii(query) and query.toLowerCase() for every result)
+	 * - Lowercase Unicode code points (queryCharsLower) for exact vs normalized highlight checks
+	 * - Normalized query string and UTF-16 offset map back to queryCharsLower indices
 	 */
 	function prepareNormalizedQuery(query) {
-		const queryChars = Array.from(query);
+		const isQueryAscii = isAscii(query);
+
+		if ( isQueryAscii ) {
+			const normalizedQuery = query.toLowerCase();
+			const queryCharsLower = Array.from(normalizedQuery);
+			const normalizedQueryOffsetMap = queryCharsLower.map((_, i) => i);
+
+			return { isQueryAscii: true, queryCharsLower, normalizedQuery, normalizedQueryOffsetMap };
+		}
+
+		const queryChars = Array.from(query.normalize('NFC'));
+		const queryCharsLower = new Array(queryChars.length);
 		const normalizedQueryOffsetMap = [];
 		let normalizedQuery = '';
 
 		for (let i = 0; i < queryChars.length; i++) {
-			const normalizedCharTmp = normalizeChar(queryChars[i]);
+			const ch = queryChars[i];
+			queryCharsLower[i] = ch.toLowerCase();
+			const normalizedCharTmp = normalizeChar(ch);
 			normalizedQuery += normalizedCharTmp;
+
 			for (let j = 0; j < normalizedCharTmp.length; j++) {
 				normalizedQueryOffsetMap.push(i);
 			}
 		}
 
-		return { queryChars, normalizedQuery, normalizedQueryOffsetMap };
+		return { isQueryAscii: false, queryCharsLower, normalizedQuery, normalizedQueryOffsetMap };
 	}
 
 	/**
 	 * Highlight query matches within a given text using fuzzy Unicode-aware matching.
-	 * Accepts a precomputed normalizedQuery and normalizedQueryOffsetMap for efficiency.
+	 * Accepts a precomputed object from prepareNormalizedQuery() for efficiency.
 	 * Returns a safe DocumentFragment (Text nodes + <mark> elements) to prevent XSS.
 	 */
-	function highlightMatch(text, query, queryChars, normalizedQuery, normalizedQueryOffsetMap) {
+	function highlightMatch(text, preparedQuery) {
 		const highlightedText = document.createDocumentFragment();
 
 		if ( !text ) { return highlightedText; }
-		// No query (or normalizes to empty string)? Return original text as a safe Text node to avoid infinite loop.
-		if ( !query || !normalizedQuery ) {
+
+		const { isQueryAscii, queryCharsLower, normalizedQuery, normalizedQueryOffsetMap } = preparedQuery;
+
+		// Empty query (or normalizes to empty string)? Return original text as a safe Text node to avoid infinite loop.
+		if ( !normalizedQuery ) {
 			highlightedText.appendChild(document.createTextNode(text));
 			return highlightedText;
 		}
 
-		if ( isAscii(text) && isAscii(query) ) {
+		if ( isQueryAscii && isAscii(text) ) {
 			const lowercaseText = text.toLowerCase();
-			const lowercaseQuery = query.toLowerCase();
+			const matchLength = normalizedQuery.length;
 			let start = 0;
 
 			while (start < text.length) {
-				const index = lowercaseText.indexOf(lowercaseQuery, start);
+				const index = lowercaseText.indexOf(normalizedQuery, start);
 				if ( index === -1 ) {
 					highlightedText.appendChild(document.createTextNode(text.slice(start))); // no more matches – append the rest untouched
 					break;
@@ -181,14 +199,15 @@
 				if ( index > start ) {
 					highlightedText.appendChild(document.createTextNode(text.slice(start, index))); // copy segment before the match
 				}
-				highlightedText.appendChild(createHighlightMark(text.slice(index, index + query.length), 'posthilit')); // wrap the matched segment
-				start = index + query.length; // move past this match
+
+				highlightedText.appendChild(createHighlightMark(text.slice(index, index + matchLength), 'posthilit')); // wrap the matched segment
+				start = index + matchLength; // move past this match
 			}
 			return highlightedText;
 		}
 
-		const textChars = Array.from(text); // Split into full Unicode code points (safe for surrogate pairs)
-		const normalizedChars = []; // Normalized string per original code point
+		const textChars = Array.from(text.normalize('NFC')); // Split into NFC Unicode code points (safe for surrogate pairs and NFD accents)
+		const normalizedChars = new Array(textChars.length); // Normalized string per original code point
 		let normalizedText = '';
 
 		for (let i = 0; i < textChars.length; i++) {
@@ -212,13 +231,11 @@
 		}
 
 		/**
-		 * Iterate over the original text and group consecutive chars of the same highlight type.
-		 * For each character in the original text, we check if it overlaps with any match spans.
-		 * If it does, we determine if it's an exact match or a normalization match.
-		 * We then wrap the matched characters in <mark> tags for highlighting.
-		 * This allows us to handle both exact matches and normalization matches (e.g., 'æ' vs 'ae').
+		 * Two-pointer scan over original characters and sorted matchSpans in O(N),
+		 * grouping consecutive characters of the same highlight type ('exact', 'normalized', or null).
 		 */
 		let normalizedTextOffset = 0;
+		let spanIdx = 0;
 		let buffer = '';
 		let currentType = null; // null, 'exact' or 'normalized'
 
@@ -237,27 +254,46 @@
 
 		for (let i = 0; i < textChars.length; i++) {
 			const originalChar = textChars[i];
+			const charNormLen = normalizedChars[i].length;
 			const spanStart = normalizedTextOffset;
-			const spanEnd = normalizedTextOffset + normalizedChars[i].length; // UTF-16 length in normalized space
+			const spanEnd = normalizedTextOffset + charNormLen; // UTF-16 length in normalized space
 			normalizedTextOffset = spanEnd; // Advance cursor in normalized space
+
+			// Standalone combining mark that normalized to '': keep attached to preceding base character's highlight state
+			if ( charNormLen === 0 ) {
+				buffer += originalChar;
+				continue;
+			}
+
+			// Advance past match spans that ended at or before this character
+			while ( spanIdx < matchSpans.length && matchSpans[spanIdx][1] <= spanStart ) {
+				spanIdx++;
+			}
 
 			let highlightType = null; // null, 'exact', or 'normalized'
 
-			for (const [matchStart, matchEnd] of matchSpans) {
-				const overlapStart = Math.max(spanStart, matchStart);
-				const overlapEnd = Math.min(spanEnd, matchEnd);
+			if ( spanIdx < matchSpans.length && matchSpans[spanIdx][0] < spanEnd ) {
+				const originalCharLower = originalChar.toLowerCase();
 
-				for (let normalizedTextPosition = overlapStart; normalizedTextPosition < overlapEnd; normalizedTextPosition++) {
-					const normalizedQueryPosition = normalizedTextPosition - matchStart;
-					const queryIndex = normalizedQueryOffsetMap[normalizedQueryPosition];
-					if ( (queryIndex >= 0 && queryIndex < queryChars.length) && (originalChar === queryChars[queryIndex] || originalChar.toLowerCase() === queryChars[queryIndex].toLowerCase()) ) {
-						highlightType = 'exact';
-						break;
-					} else {
-						highlightType = 'normalized'; // It's a normalization match (e.g., 'æ' vs 'ae')
+				for (let s = spanIdx; s < matchSpans.length && matchSpans[s][0] < spanEnd; s++) {
+					const [matchStart, matchEnd] = matchSpans[s];
+					const overlapStart = Math.max(spanStart, matchStart);
+					const overlapEnd = Math.min(spanEnd, matchEnd);
+
+					for (let normalizedTextPosition = overlapStart; normalizedTextPosition < overlapEnd; normalizedTextPosition++) {
+						const normalizedQueryPosition = normalizedTextPosition - matchStart;
+						const queryIndex = normalizedQueryOffsetMap[normalizedQueryPosition];
+
+						if ( queryIndex >= 0 && queryIndex < queryCharsLower.length && originalCharLower === queryCharsLower[queryIndex] ) {
+							highlightType = 'exact';
+							break;
+						} else {
+							highlightType = 'normalized'; // It's a normalization match (e.g., 'æ' vs 'ae')
+						}
 					}
+
+					if ( highlightType ) break;
 				}
-				if ( highlightType ) break;
 			}
 
 			if ( highlightType !== currentType ) {
@@ -297,7 +333,7 @@
 		resetActiveIndex();
 
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
-		const { queryChars, normalizedQuery, normalizedQueryOffsetMap } = prepareNormalizedQuery(query);
+		const preparedQuery = prepareNormalizedQuery(query);
 
 		results.forEach((topic, index) => {
 			const topicId = Number(topic.id);
@@ -335,7 +371,7 @@
 			topicLink.href = topicUrl;
 			topicLink.tabIndex = -1;
 			topicLink.className = `flex topictitle ${readClass} m-list-left-top`;
-			topicLink.appendChild(highlightMatch(String(topic.title ?? ''), query, queryChars, normalizedQuery, normalizedQueryOffsetMap));
+			topicLink.appendChild(highlightMatch(String(topic.title ?? ''), preparedQuery));
 
 			const metaSpan = document.createElement('span');
 			metaSpan.className = `flex meta m-list-left-bottom`;
