@@ -64,6 +64,26 @@ final class ajax_search
 	}
 
 	/**
+	 * Fold accented Unicode characters to their ASCII base letters (via NFD + stripping combining marks)
+	 * solely for safe SQL REPLACE() pruning. Returns the original string unchanged if already ASCII or ext-intl is unavailable.
+	 * @param string $str Already-normalized search string
+	 * @return string ASCII-folded probe string (may still be non-ASCII for non-Latin scripts or when ext-intl is absent)
+	 */
+	private static function fold_to_ascii_probe(string $str): string
+	{
+		if (self::is_ascii($str) || !class_exists(\Normalizer::class)) {
+			return $str;
+		}
+
+		$decomposed = \Normalizer::normalize($str, \Normalizer::FORM_D);
+		if (!is_string($decomposed)) {
+			return $str;
+		}
+
+		return preg_replace('/\p{Mn}+/u', '', $decomposed) ?? $str;
+	}
+
+	/**
 	 * Normalize the search string for case-insensitive and special character-insensitive comparison.
 	 * This function converts the string to lowercase and replaces special characters
 	 * according to the normalization map defined in config/normalization_map.php.
@@ -81,31 +101,30 @@ final class ajax_search
 	}
 
 	/**
-	 * Check whether replacing a special character with $replacement in a topic title
-	 * can possibly create a match for $normalized_search.
-	 * @param string $normalized_search    Already-normalized search string (before SQL/LIKE escaping)
-	 * @param string $replacement          ASCII replacement value from normalization_map.php or HTML_ENTITIES map key
+	 * Check whether a SQL REPLACE() targeting $replacement can possibly affect matching $search_probe.
+	 * @param string $search_probe  ASCII-folded normalized search probe (before SQL/LIKE escaping)
+	 * @param string $replacement   ASCII replacement value from normalization_map.php or HTML_ENTITIES map key
 	 * @return bool True if applying this REPLACE() call can affect the match result
 	 */
-	private static function replacement_can_match(string $normalized_search, string $replacement): bool
+	private static function replacement_can_match(string $search_probe, string $replacement): bool
 	{
 		$replacement_length = strlen($replacement);
 		if ($replacement_length === 1) {
-			return str_contains($normalized_search, $replacement);
+			return str_contains($search_probe, $replacement);
 		}
 
-		if (str_contains($normalized_search, $replacement)) {
+		if (str_contains($search_probe, $replacement)) {
 			return true;
 		}
 
-		// Handle case where $normalized_search is shorter than $replacement (future-proofing for 3+ char mappings)
-		if ($replacement_length > strlen($normalized_search) && str_contains($replacement, $normalized_search)) {
+		// Handle case where $search_probe is shorter than $replacement (future-proofing for 3+ char mappings)
+		if ($replacement_length > strlen($search_probe) && str_contains($replacement, $search_probe)) {
 			return true;
 		}
 
-		// Boundary overlaps: $normalized_search ends with a prefix of $replacement, or starts with a suffix of $replacement
+		// Boundary overlaps: $search_probe ends with a prefix of $replacement, or starts with a suffix of $replacement
 		for ($i = 1; $i < $replacement_length; $i++) {
-			if (str_ends_with($normalized_search, substr($replacement, 0, $i)) || str_starts_with($normalized_search, substr($replacement, $i))) {
+			if (str_ends_with($search_probe, substr($replacement, 0, $i)) || str_starts_with($search_probe, substr($replacement, $i))) {
 				return true;
 			}
 		}
@@ -116,6 +135,8 @@ final class ajax_search
 	/**
 	 * Build a pruned SQL expression that normalizes the topic title.
 	 * Only includes REPLACE() calls that can mathematically affect matching $normalized_search.
+	 * For accented Latin queries (e.g. Polish), folds diacritics to an ASCII probe (via ext-intl Normalizer)
+	 * solely for pruning decisions while preserving safety against accent-insensitive collation collisions (e.g. 'ót' -> 'ot' vs '&quot;').
 	 * @param string $column_title      SQL column expression (e.g. 't.topic_title')
 	 * @param string $normalized_search Already-normalized search string (before SQL/LIKE escaping)
 	 * @return string The SQL expression for normalized title comparison
@@ -124,23 +145,25 @@ final class ajax_search
 	{
 		$map = $this->search_helper->get_normalization_map();
 		$sql = "LOWER($column_title)";
-		$prune = self::is_ascii($normalized_search);
+		$pruning_probe = self::fold_to_ascii_probe($normalized_search);
+		$prune = ($pruning_probe !== '' && self::is_ascii($pruning_probe));
 
-		// 1. Decode phpBB storage HTML entities before character normalization.
-		//    For pure ASCII queries, prune entities that can neither create a match for the decoded char
-		//    nor cause a false-positive match against the encoded entity (e.g. 'am' -> '&amp;', 'qu' -> '&quot;').
-		//    For non-ASCII queries, apply all entities to prevent accent-insensitive collation collisions (e.g. 'ót' -> '&quot;').
+		/** Decode phpBB storage HTML entities before character normalization:
+		 *  When $pruning_probe is ASCII, prune entities that can neither create a match for the decoded char
+		 *  nor cause a false-positive match against the encoded entity (e.g. 'am' -> '&amp;', 'qu' -> '&quot;', 'ót' -> 'ot' -> '&quot;').
+		 *  Otherwise (e.g. non-Latin scripts or ext-intl unavailable), apply all entities defensively.
+		 */
 		foreach (self::HTML_ENTITIES as $entity => $char) {
-			if ($prune && !str_contains($normalized_search, $char) && !self::replacement_can_match($normalized_search, $entity)) { continue; }
+			if ($prune && !str_contains($pruning_probe, $char) && !self::replacement_can_match($pruning_probe, $entity)) { continue; }
 
 			$entity_escaped = $this->db->sql_escape($entity);
 			$char_escaped = $this->db->sql_escape($char);
 			$sql = "REPLACE($sql, '$entity_escaped', '$char_escaped')";
 		}
 
-		// 2. Apply custom non-ASCII -> lowercase ASCII normalization map.
+		// Apply custom non-ASCII -> lowercase ASCII normalization map.
 		foreach ($map as $map_from => $map_to) {
-			if ($prune && !self::replacement_can_match($normalized_search, $map_to)) { continue; }
+			if ($prune && !self::replacement_can_match($pruning_probe, $map_to)) { continue; }
 
 			$map_from_escaped = $this->db->sql_escape($map_from);
 			$map_to_escaped = $this->db->sql_escape($map_to);
