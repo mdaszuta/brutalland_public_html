@@ -33,6 +33,8 @@ final class search_helper
     {
         return !empty($this->config['load_search'])
             && $this->auth->acl_get('u_search')
+            && $this->auth->acl_getf_global('f_search')
+            && $this->auth->acl_getf_global('f_read')
             && empty($this->user->data['is_bot']);
     }
 

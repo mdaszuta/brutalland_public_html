@@ -214,20 +214,17 @@ final class ajax_search
 	 * Lightweight APCu sliding-window rate limiter (fail-open if APCu is unavailable).
 	 * Protects MySQL from full-table-scan floods without impacting normal typing responsiveness.
 	 */
-	private function is_rate_limited(): bool
+	private function is_rate_limited(bool $is_guest): bool
 	{
 		if (!function_exists('apcu_enabled') || !apcu_enabled()) {
 			return false;
 		}
 
 		// Determine rate limit and APCu bucket (guests tracked by IP, logged-in users by user_id)
-		$user_id = (int) $this->user->data['user_id'];
-		$is_guest = ($user_id === ANONYMOUS);
 		$limit = $is_guest ? self::RATE_LIMIT_GUEST : self::RATE_LIMIT_USER;
-
 		$bucket = $is_guest
 			? 'g:' . ($this->user->ip ?: 'unknown')
-			: 'u:' . $user_id;
+			: 'u:' . (int) $this->user->data['user_id'];
 
 		$key = 'mdaszuta_topicsearch:rate:' . $bucket;
 		$now = intdiv(hrtime(true), 1000); // Current time in microseconds
@@ -293,8 +290,10 @@ final class ajax_search
 			return $this->create_json_response(['error' => 'Search unavailable'], 403);
 		}
 
+		$is_guest = empty($this->user->data['is_registered']);
+
 		// Rate limiting: check if the user has exceeded the allowed number of requests per minute
-		if ($this->is_rate_limited()) {
+		if ($this->is_rate_limited($is_guest)) {
 			return $this->create_json_response(['error' => 'Rate limit exceeded'], 429);
 		}
 
@@ -319,7 +318,6 @@ final class ajax_search
 		$visibility_sql = $this->content_visibility->get_forums_visibility_sql('topic', $allowed_forums, 't.');
 
 		// Cache search results in APCu for guests only (no unread tracking; keeps logged-in UX 100% live)
-		$is_guest = ((int) $this->user->data['user_id'] === ANONYMOUS);
 		$matched_topics = null;
 		$use_cache = ($is_guest && self::SEARCH_CACHE_TTL > 0 && $query_len <= self::SEARCH_CACHE_MAX_LEN && function_exists('apcu_enabled') && apcu_enabled());
 		$cache_key = '';

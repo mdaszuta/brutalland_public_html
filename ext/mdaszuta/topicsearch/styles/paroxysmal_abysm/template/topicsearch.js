@@ -95,7 +95,7 @@
 
 		const lowercaseCh = ch.toLowerCase();
 		const mapped = normalizationMap.get(ch) ?? normalizationMap.get(lowercaseCh) ?? lowercaseCh;
-		const normalized = mapped.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+		const normalized = mapped.normalize('NFD').replace(/\p{Mn}+/gu, '').toLowerCase();
 		charCache.set(ch, normalized);
 
 		return normalized;

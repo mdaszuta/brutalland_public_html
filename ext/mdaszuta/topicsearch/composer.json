@@ -1,10 +1,10 @@
 {
     "name": "mdaszuta/topicsearch",
     "type": "phpbb-extension",
-    "description": "Search box autocomplete that finds topics starting with or including searched phrase",
+    "description": "Live AJAX search box with autocomplete dropdown that finds topics starting with or including searched phrase",
     "version": "1.1.0",
-    "time": "2026-12-04",
-    "license": "MIT",
+    "time": "2026-12-07",
+    "license": "GPL-2.0-only",
     "authors": [
         {
             "name": "Maciej Daszuta",
@@ -12,13 +12,16 @@
         }
     ],
     "require": {
-        "php": ">=8.0",
-        "composer/installers": "~1.0"
+        "php": ">=8.0"
+    },
+    "suggest": {
+        "ext-apcu": "Enables AJAX endpoint rate limiting and shared-memory caching of guest search results.",
+        "ext-intl": "Enables Unicode NFD decomposition to prune unnecessary SQL REPLACE() calls for accented search queries."
     },
     "extra": {
         "display-name": "Autocomplete Topic Search",
         "soft-require": {
-            "phpbb/phpbb": ">=3.3.19"
+            "phpbb/phpbb": ">=3.3.19,<4.0.0@dev"
         }
     }
 }
