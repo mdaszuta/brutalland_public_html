@@ -18,51 +18,56 @@
 	searchBox.setAttribute('aria-autocomplete', 'list');
 	searchBox.setAttribute('aria-expanded', 'false');
 
-	let config, normalizationMap;
-	let ajaxUrl = null;
-	let minQueryLength = null;
-	let maxQueryLength = null;
+	let config = null;
+	let normalizationMap = new Map();
 	let configInitialized = false;
-	let configValid = false;
 
 	/**
-	 * Initialize config (language, ajaxUrl, rootPath, query length bounds) and normalization map from the script tag.
-	 * This is called lazily on the first search to avoid repeated parsing of the JSON data.
-	 * Validates the server-provided AJAX endpoint and query length bounds (fail-closed if missing or invalid).
+	 * Initialize and validate server-provided config (ajaxUrlPrefix, rootPath, query bounds, UI labels)
+	 * and normalizationMap lazily on the first search (fail-closed if missing or invalid).
 	 */
 	function initConfigAndNormalization() {
 		if ( configInitialized ) return; // Already initialized
 
-		config = {};
+		config = null;
 		normalizationMap = new Map();
-		ajaxUrl = null;
-		minQueryLength = null;
-		maxQueryLength = null;
-		configValid = false;
 
 		try {
 			const configScript = document.getElementById('topicsearch-config');
 			if ( !configScript ) {
 				console.warn('Topic search configuration script #topicsearch-config not found.');
 			} else {
-				config = JSON.parse(configScript.textContent) || {};
-				normalizationMap = (config.normalizationMap && typeof config.normalizationMap === 'object')
-					? new Map(Object.entries(config.normalizationMap))
-					: new Map();
-
-				const hasValidAjaxUrl = (typeof config.ajaxUrl === 'string' && config.ajaxUrl.trim() !== '');
-				const hasValidBounds = (
-					Number.isInteger(config.minQueryLength) && config.minQueryLength > 0 &&
-					Number.isInteger(config.maxQueryLength) && config.maxQueryLength >= config.minQueryLength
-				);
-
-				if ( hasValidAjaxUrl && hasValidBounds ) {
-					ajaxUrl = config.ajaxUrl.trim();
-					minQueryLength = config.minQueryLength;
-					maxQueryLength = config.maxQueryLength;
-					configValid = true;
+				const rawConfig = JSON.parse(configScript.textContent);
+				if ( !rawConfig || typeof rawConfig !== 'object' ) {
+					console.warn('Topic search configuration JSON must be an object.');
 				} else {
-					console.warn('Topic search configuration is missing valid ajaxUrl or minQueryLength/maxQueryLength.');
+					const hasValidAjaxUrl = (typeof rawConfig.ajaxUrl === 'string' && rawConfig.ajaxUrl.trim() !== '');
+					const hasValidBounds = (
+						Number.isInteger(rawConfig.minQueryLength) && rawConfig.minQueryLength > 0 &&
+						Number.isInteger(rawConfig.maxQueryLength) && rawConfig.maxQueryLength >= rawConfig.minQueryLength
+					);
+
+					if ( hasValidAjaxUrl && hasValidBounds ) {
+						const asString = (val) => (typeof val === 'string' ? val : '');
+						const trimmedAjaxUrl = rawConfig.ajaxUrl.trim();
+
+						config = {
+							ajaxUrlPrefix: trimmedAjaxUrl + (trimmedAjaxUrl.includes('?') ? '&' : '?') + 'q=',
+							rootPath: (typeof rawConfig.rootPath === 'string' && rawConfig.rootPath !== '') ? rawConfig.rootPath : './',
+							minQueryLength: rawConfig.minQueryLength,
+							maxQueryLength: rawConfig.maxQueryLength,
+							viewTopic: asString(rawConfig.viewTopic),
+							viewNewestPost: asString(rawConfig.viewNewestPost),
+							jumpToForum: `${asString(rawConfig.jumpTo)} ${asString(rawConfig.forumSmall)}`.trim(),
+							goToLastPost: asString(rawConfig.goToLastPost),
+						};
+
+						if ( rawConfig.normalizationMap && typeof rawConfig.normalizationMap === 'object' && !Array.isArray(rawConfig.normalizationMap) ) {
+							normalizationMap = new Map(Object.entries(rawConfig.normalizationMap));
+						}
+					} else {
+						console.warn('Topic search configuration is missing valid ajaxUrl or minQueryLength/maxQueryLength.');
+					}
 				}
 			}
 		} catch (e) {
@@ -108,11 +113,11 @@
 	 */
 	function isValidQueryLength(query) {
 		initConfigAndNormalization();
-		if ( !configValid ) {
+		if ( !config ) {
 			return false;
 		}
 		const length = Array.from(query).length;
-		return length >= minQueryLength && length <= maxQueryLength;
+		return length >= config.minQueryLength && length <= config.maxQueryLength;
 	}
 
 	/**
@@ -284,7 +289,7 @@
 	function renderResults(data, query) {
 		const results = data?.topics;
 
-		if ( !Array.isArray(results) ) {
+		if ( !config || !Array.isArray(results) ) {
 			console.warn("Unexpected data format from server:", data);
 			return;
 		}
@@ -293,7 +298,6 @@
 
 		const fragment = document.createDocumentFragment(); // Use fragment to minimize DOM reflows
 		const { queryChars, normalizedQuery, normalizedQueryOffsetMap } = prepareNormalizedQuery(query);
-		const rootPath = (typeof config.rootPath === 'string' && config.rootPath !== '') ? config.rootPath : './';
 
 		results.forEach((topic, index) => {
 			const topicId = Number(topic.id);
@@ -308,13 +312,12 @@
 			const readClass = isUnread ? 'unread' : 'read';
 
 			const topicUrl = isUnread
-				? `${rootPath}viewtopic.php?t=${topicId}&view=unread#unread`
-				: `${rootPath}viewtopic.php?t=${topicId}`;
-			const forumUrl = `${rootPath}viewforum.php?f=${topicForumId}`;
-			const lastPostUrl = `${rootPath}viewtopic.php?p=${lastPostId}#p${lastPostId}`;
+				? `${config.rootPath}viewtopic.php?t=${topicId}&view=unread#unread`
+				: `${config.rootPath}viewtopic.php?t=${topicId}`;
+			const forumUrl = `${config.rootPath}viewforum.php?f=${topicForumId}`;
+			const lastPostUrl = `${config.rootPath}viewtopic.php?p=${lastPostId}#p${lastPostId}`;
 
-			const topicTooltip = isUnread ? (config.viewNewestPost || '') : (config.viewTopic || '');
-			const jumpToForumSmall = `${config.jumpTo || ''} ${config.forumSmall || ''}`.trim();
+			const topicTooltip = isUnread ? config.viewNewestPost : config.viewTopic;
 
 			item.className = `flex ${rowClass} m-list-all autocomplete-item`;
 
@@ -341,7 +344,7 @@
 			forumLink.href = forumUrl;
 			forumLink.tabIndex = -1;
 			forumLink.className = `topic-forumtitle ${readClass}`;
-			forumLink.title = jumpToForumSmall;
+			forumLink.title = config.jumpToForum;
 			forumLink.textContent = String(topic.forum ?? '');
 
 			leftDiv.appendChild(topicLink);
@@ -351,7 +354,7 @@
 			// Right side: go to last post
 			const rightDiv = document.createElement('div');
 			rightDiv.className = `flex meta m-list-right lastpost`;
-			rightDiv.title = config.goToLastPost || '';
+			rightDiv.title = config.goToLastPost;
 			rightDiv.dataset.href = lastPostUrl;
 
 			const rightTop = document.createElement('div');
@@ -360,7 +363,7 @@
 			const lastPostLink = document.createElement('a');
 			lastPostLink.href = lastPostUrl;
 			lastPostLink.tabIndex = -1;
-			if (config.goToLastPost) {
+			if ( config.goToLastPost ) {
 				lastPostLink.setAttribute('aria-label', config.goToLastPost);
 			}
 
@@ -440,7 +443,7 @@
 	let currentVersion = 0; // Tracks the latest request version
 
 	function fetchResults(query) {
-		if ( !configValid ) return;
+		if ( !config ) return;
 
 		const version = ++currentVersion; // Bump version for every new query
 		const startTime = performance.now();
@@ -462,11 +465,8 @@
 		const controller = new AbortController();
 		abortController = controller;
 
-		// Determine the correct separator for query parameters based on whether the URL already has a '?'
-		const ajaxUrlSeparator = ajaxUrl.includes('?') ? '&' : '?';
-
 		// Make the AJAX request to fetch results with proper headers and abort signal
-		fetch(ajaxUrl + ajaxUrlSeparator + 'q=' + encodeURIComponent(query), {
+		fetch(config.ajaxUrlPrefix + encodeURIComponent(query), {
 			headers: {
 				'X-Requested-With': 'XMLHttpRequest'
 			},
