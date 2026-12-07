@@ -109,14 +109,15 @@
 	}
 
 	/**
-	 * Check whether query length (in Unicode code points, matching PHP's utf8_strlen) falls within the allowed search bounds.
+	 * Check whether query length (in NFC Unicode code points, matching phpBB's request->variable(..., true) + utf8_strlen)
+	 * falls within the allowed search bounds.
 	 */
 	function isValidQueryLength(query) {
 		initConfigAndNormalization();
 		if ( !config ) {
 			return false;
 		}
-		const length = Array.from(query).length;
+		const length = isAscii(query) ? query.length : Array.from(query.normalize('NFC')).length;
 		return length >= config.minQueryLength && length <= config.maxQueryLength;
 	}
 
@@ -292,7 +293,7 @@
 						}
 					}
 
-					if ( highlightType ) break;
+					if ( highlightType === 'exact' ) break;
 				}
 			}
 
