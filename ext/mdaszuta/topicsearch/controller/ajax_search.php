@@ -213,6 +213,9 @@ final class ajax_search
 	/**
 	 * Lightweight APCu sliding-window rate limiter (fail-open if APCu is unavailable).
 	 * Protects MySQL from full-table-scan floods without impacting normal typing responsiveness.
+	 * Logged-in users are tracked by user_id, guests by IP address.
+	 * @param bool $is_guest True if the current user is a guest, false if logged-in
+	 * @return bool True if the user has exceeded the allowed number of requests per interval, false otherwise
 	 */
 	private function is_rate_limited(bool $is_guest): bool
 	{
@@ -220,7 +223,7 @@ final class ajax_search
 			return false;
 		}
 
-		// Determine rate limit and APCu bucket (guests tracked by IP, logged-in users by user_id)
+		// Determine rate limit and APCu bucket
 		$limit = $is_guest ? self::RATE_LIMIT_GUEST : self::RATE_LIMIT_USER;
 		$bucket = $is_guest
 			? 'g:' . ($this->user->ip ?: 'unknown')

@@ -678,7 +678,7 @@
 
 	/**
 	 * Reset active index of the results list.
-	 * This clears the 'active' class and aria-selected attributes from all items.
+	 * This clears the 'active' class from active item and aria-selected attributes.
 	 * It ensures that the autocomplete results are in a clean state when the user is not actively navigating through them.
 	 * This is important for accessibility and user experience, as it prevents stale state from previous searches.
 	 */
@@ -688,6 +688,7 @@
 			activeItem.setAttribute('aria-selected', 'false');
 			activeItem = null;
 		}
+
 		if ( activeIndex !== -1 ) {
 			activeIndex = -1;
 			searchBox.removeAttribute('aria-activedescendant');
