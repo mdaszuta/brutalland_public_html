@@ -75,7 +75,7 @@ final class ajax_search
 	private function normalize_search_string(string $str): string
 	{
 		if (self::is_ascii($str)) {
-			return utf8_strtolower($str); // ASCII -> just lowercase
+			return strtolower($str); // ASCII -> just lowercase
 		}
 		return utf8_encode_ucr(strtr(utf8_strtolower($str), $this->search_helper->get_normalization_map()));
 	}
@@ -157,18 +157,19 @@ final class ajax_search
 	 */
 	private function get_allowed_forums(): array
 	{
-		$readable   = array_keys($this->auth->acl_getf('f_read', true));
-		$searchable = array_keys($this->auth->acl_getf('f_search', true));
-		$allowed    = array_intersect($readable, $searchable);
+		$allowed = array_intersect_key(
+			$this->auth->acl_getf('f_read', true),
+			$this->auth->acl_getf('f_search', true)
+		);
 
 		if (empty($allowed)) { return []; }
 
 		$passworded = $this->user->get_passworded_forums();
 		if (!empty($passworded)) {
-			$allowed = array_diff($allowed, $passworded);
+			$allowed = array_diff_key($allowed, array_flip($passworded));
 		}
 
-		return array_values(array_map('intval', $allowed));
+		return array_map('intval', array_keys($allowed));
 	}
 
 	/**
