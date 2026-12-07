@@ -148,7 +148,7 @@ final class ajax_search
 		$pruning_probe = self::fold_to_ascii_probe($normalized_search);
 		$prune = ($pruning_probe !== '' && self::is_ascii($pruning_probe));
 
-		/** Decode phpBB storage HTML entities before character normalization:
+		/* Decode phpBB storage HTML entities before character normalization:
 		 *  When $pruning_probe is ASCII, prune entities that can neither create a match for the decoded char
 		 *  nor cause a false-positive match against the encoded entity (e.g. 'am' -> '&amp;', 'qu' -> '&quot;', 'ót' -> 'ot' -> '&quot;').
 		 *  Otherwise (e.g. non-Latin scripts or ext-intl unavailable), apply all entities defensively.
