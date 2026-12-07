@@ -635,6 +635,8 @@
 	 * so users can see autocomplete results again without having to retype the query.
 	 */
 	searchBox.addEventListener('focus', function () {
+		if ( resultBox.classList.contains('is-open') ) return; // Already open, no need to re-render
+
 		const query = this.value.trim();
 		if ( isValidQueryLength(query) ) {
 			const cachedResults = getFromCache(query);
