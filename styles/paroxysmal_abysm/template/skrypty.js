@@ -367,7 +367,7 @@ document.addEventListener("click", (e) => {
 
 /** LAZY-INJECT LAST POSTS FROM <template>
  * Moves pre-rendered Top Five topics from #last-posts-template into #last-posts-list
- * after a 150ms hover intent delay on #mm-last-posts .menu-root, or immediately on click/focus.
+ * after a 150ms hover or click delay on #mm-last-posts .menu-root.
  */
 document.addEventListener("DOMContentLoaded", () => {
 	"use strict";
@@ -391,7 +391,7 @@ document.addEventListener("DOMContentLoaded", () => {
 		template.remove();
 	};
 
-	// 150ms hover intent delay (cancelled if mouse leaves early)
+	// 150ms hover intent delay on desktop (cancelled if mouse leaves early)
 	trigger.addEventListener("mouseenter", () => {
 		if ( loaded ) return;
 
@@ -403,9 +403,12 @@ document.addEventListener("DOMContentLoaded", () => {
 		clearTimeout(hoverTimer);
 	});
 
-	// Immediate load on click or keyboard focus (avoids 150ms empty flash on mobile/touch)
-	trigger.addEventListener("click", loadLastPosts, { once: true });
-	trigger.addEventListener("focusin", loadLastPosts, { once: true });
+	// 150ms delay on click (separate from hoverTimer so mouseleave cannot cancel a tap/click)
+	trigger.addEventListener("click", () => {
+		if ( loaded ) return;
+
+		setTimeout(loadLastPosts, 150);
+	}, { once: true });
 });
 
 /** PROGRESS CURSOR HANDLING
