@@ -1,83 +1,105 @@
-(function(document, history, location) {
-  var HISTORY_SUPPORT = !!(history && history.pushState);
+/** STICKY HEADER OFFSET & LAYOUT-SHIFT-PROOF ANCHOR LOCK
+ * 1. Syncs #top-site-menu height to CSS --top-menu-height (used by html { scroll-padding-top }).
+ *    Handles all native anchor jumps (#p123, #unread, same-page links) without jQuery.
+ * 2. On initial load with a URL #hash, keeps the target element pinned under the sticky menu
+ *    while external images (e.g. Imgur) load and shift page height, then releases immediately
+ *    on user scroll/interaction, window load, or an 8s safety timeout.
+ */
+document.addEventListener("DOMContentLoaded", () => {
+	"use strict";
 
-  var TOPSITE_HEIGHT_PX = $('#top-site-menu').height();
-  
-  var anchorScrolls = {
-    ANCHOR_REGEX: /^#[^ ]+$/,
-    OFFSET_HEIGHT_PX: TOPSITE_HEIGHT_PX,
+	// 1. Keep --top-menu-height in sync with the responsive sticky header
+	const topMenu = document.getElementById("top-site-menu");
+	if ( topMenu ) {
+		const updateMenuHeight = () => {
+			const height = Math.ceil(topMenu.getBoundingClientRect().height);
+			if ( height > 0 ) {
+				document.documentElement.style.setProperty("--top-menu-height", `${height}px`);
+			}
+		};
+		updateMenuHeight();
+		new ResizeObserver(updateMenuHeight).observe(topMenu);
+	}
 
-    /**
-     * Establish events, and fix initial scroll position if a hash is provided.
-     */
-    init: function() {
-      this.scrollToCurrent();
-      $(window).on('hashchange', $.proxy(this, 'scrollToCurrent'));
-      $('body').on('click', 'a', $.proxy(this, 'delegateAnchors'));
-    },
+	// 2. Anchor lock while external images load (only on fresh load with #hash, not Back/Forward)
+	if ( !window.location.hash || window.location.hash.length < 2 ) return;
 
-    /**
-     * Return the offset amount to deduct from the normal scroll position.
-     * Modify as appropriate to allow for dynamic calculations
-     */
-    getFixedOffset: function() {
-      return this.OFFSET_HEIGHT_PX;
-    },
+	const navEntry = performance.getEntriesByType?.("navigation")?.[0];
+	if ( navEntry && navEntry.type === "back_forward" ) return;
 
-    /**
-     * If the provided href is an anchor which resolves to an element on the
-     * page, scroll to it.
-     * @param  {String} href
-     * @return {Boolean} - Was the href an anchor.
-     */
-    scrollIfAnchor: function(href, pushToHistory) {
-      var match, anchorOffset;
+	let targetId;
+	try {
+		targetId = decodeURIComponent(window.location.hash.slice(1));
+	} catch {
+		return;
+	}
 
-      if ( !this.ANCHOR_REGEX.test(href) ) {
-        return false;
-      }
+	const target = document.getElementById(targetId);
+	if ( !target ) return;
 
-      match = document.getElementById(href.slice(1));
+	const alignToTarget = () => {
+		target.scrollIntoView({ behavior: "instant", block: "start" });
+	};
 
-      if ( match ) {
-        anchorOffset = $(match).offset().top - this.getFixedOffset();
-        $('html, body').animate({ scrollTop: anchorOffset});
+	// Immediate snap once --top-menu-height is set
+	alignToTarget();
 
-        // Add the state to history as-per normal anchor links
-        if ( HISTORY_SUPPORT && pushToHistory ) {
-          history.pushState({}, document.title, location.pathname + href);
-        }
-      }
+	// If all resources are already loaded (e.g. from cache), no observer needed
+	if ( document.readyState === "complete" ) return;
 
-      return !!match;
-    },
-    
-    /**
-     * Attempt to scroll to the current location's hash.
-     */
-    scrollToCurrent: function(e) { 
-      if ( this.scrollIfAnchor(window.location.hash) && e ) {
-      	e.preventDefault();
-      }
-    },
+	let active = true;
+	let contentObserver = null;
+	let safetyTimer = null;
 
-    /**
-     * If the click event's target was an anchor, fix the scroll position.
-     */
-    delegateAnchors: function(e) {
-      var elem = e.target;
+	const onKeyDown = (e) => {
+		if ( ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key) ) {
+			stopLock();
+		}
+	};
 
-      if ( this.scrollIfAnchor(elem.getAttribute('href'), true) ) {
-	  	/*console.log('e: ' + JSON.stringify(e));
-		console.log('target: ' + e.target);
-		console.log("elem.getAttribute('href') " + elem.getAttribute('href'));*/
-        e.preventDefault();
-      }
-    }
-  };
+	const onWindowLoad = () => {
+		requestAnimationFrame(() => {
+			if ( active ) {
+				alignToTarget();
+			}
+			stopLock();
+		});
+	};
 
-	$(document).ready($.proxy(anchorScrolls, 'init'));
-})(window.document, window.history, window.location);
+	const stopLock = () => {
+		if ( !active ) return;
+		active = false;
+
+		contentObserver?.disconnect();
+		clearTimeout(safetyTimer);
+		window.removeEventListener("wheel", stopLock);
+		window.removeEventListener("touchstart", stopLock);
+		window.removeEventListener("pointerdown", stopLock);
+		window.removeEventListener("keydown", onKeyDown);
+		window.removeEventListener("load", onWindowLoad);
+	};
+
+	// Re-align whenever loaded images/embeds change the height of #page-body
+	const observedContainer = document.getElementById("page-body") || document.body;
+	if ( observedContainer ) {
+		contentObserver = new ResizeObserver(() => {
+			if ( active ) {
+				alignToTarget();
+			}
+		});
+		contentObserver.observe(observedContainer);
+	}
+
+	// Release lock immediately if the user starts interacting/scrolling manually
+	window.addEventListener("wheel", stopLock, { once: true, passive: true });
+	window.addEventListener("touchstart", stopLock, { once: true, passive: true });
+	window.addEventListener("pointerdown", stopLock, { once: true, passive: true });
+	window.addEventListener("keydown", onKeyDown);
+
+	// Final alignment once all images finish loading, plus an 8s safety cutoff for hanging hosts
+	window.addEventListener("load", onWindowLoad, { once: true });
+	safetyTimer = setTimeout(stopLock, 8000);
+});
 
 /**
  * Nazwa wpisywanego tematu real time, wczytuje do tytułu menu wpisywaną wartość String
