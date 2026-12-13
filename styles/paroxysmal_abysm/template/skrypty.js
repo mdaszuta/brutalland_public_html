@@ -109,7 +109,16 @@ document.addEventListener("DOMContentLoaded", () => {
 function showTopicNameInRealTime() {
 	"use strict";
 
-	document.getElementById("titleID").innerText = document.getElementById("subject").value;
+	const titleElement = document.getElementById("titleID");
+	const subjectInput = document.getElementById("subject");
+	if ( !titleElement || !subjectInput ) return;
+
+	if ( titleElement.dataset.originalTitle === undefined ) {
+		titleElement.dataset.originalTitle = titleElement.textContent;
+	}
+
+	const value = subjectInput.value.trim();
+	titleElement.textContent = value !== "" ? value : titleElement.dataset.originalTitle;
 
 }
 
