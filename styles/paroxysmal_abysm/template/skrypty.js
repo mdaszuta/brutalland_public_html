@@ -103,7 +103,8 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 /**
- * Nazwa wpisywanego tematu real time, wczytuje do tytułu menu wpisywaną wartość String
+ * While creating a new topic and typing the subject, show that name in the top menu in real time.
+ * If the subject is empty, show the original title of the page.
  */
 
 function showTopicNameInRealTime() {
