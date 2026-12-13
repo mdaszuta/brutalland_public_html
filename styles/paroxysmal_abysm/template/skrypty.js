@@ -58,6 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
 	};
 
 	const onWindowLoad = () => {
+		clearTimeout(safetyTimer); // site already loaded - don't kill the pending rAF in a background tab
 		requestAnimationFrame(() => {
 			if ( active ) {
 				alignToTarget();
