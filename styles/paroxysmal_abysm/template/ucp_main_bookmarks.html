@@ -46,6 +46,7 @@
 					<!-- ENDIF -->
 
 					<div class="list-inner">
+						<!-- EVENT topiclist_row_prepend -->
 						<a href="<!-- IF topicrow.S_UNREAD_TOPIC -->{topicrow.U_NEWEST_POST}<!-- ELSE -->{topicrow.U_VIEW_TOPIC}<!-- ENDIF -->" class="topictitle">{topicrow.TOPIC_TITLE}</a>
 						<!-- IF topicrow.S_TOPIC_UNAPPROVED or topicrow.S_POSTS_UNAPPROVED -->
 							<a href="{topicrow.U_MCP_QUEUE}" title="{L_TOPIC_UNAPPROVED}">
@@ -86,6 +87,7 @@
 						<div class="responsive-hide">
 							<span>{topicrow.TOPIC_AUTHOR_FULL}</span> {topicrow.FIRST_POST_TIME}
 						</div>
+						<!-- EVENT topiclist_row_append -->
 					</div>
 				</dt>
 				<dd class="mark"><input onclick="event.stopPropagation()" type="checkbox" name="t[{topicrow.TOPIC_ID}]" id="t{topicrow.TOPIC_ID}" /></dd>

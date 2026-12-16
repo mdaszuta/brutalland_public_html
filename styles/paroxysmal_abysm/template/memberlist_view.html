@@ -32,7 +32,7 @@
 			<dd class="column-right">
 				<!-- IF U_EDIT_SELF --><a href="{U_EDIT_SELF}" class="button2">{L_EDIT_PROFILE}</a><!-- ENDIF -->
 				<!-- IF U_USER_ADMIN --><a href="{U_USER_ADMIN}" class="button2">{L_USER_ADMIN}</a><!-- ENDIF -->
-				<!-- IF U_USER_BAN --><a href="{U_USER_BAN}" class="button2">{L_USER_BAN}</a><!-- ENDIF -->
+				<!-- IF U_USER_BAN --><a href="{U_USER_BAN}" class="button2"><!-- IF S_USER_BANNED -->{L_USER_BANNED}<!-- ELSE -->{L_USER_BAN}<!-- ENDIF --></a><!-- ENDIF -->
 				<!-- IF U_SWITCH_PERMISSIONS --> <a href="{U_SWITCH_PERMISSIONS}" class="button2">{L_USE_PERMISSIONS}</a><!-- ENDIF -->
 			</dd>
 		</div>

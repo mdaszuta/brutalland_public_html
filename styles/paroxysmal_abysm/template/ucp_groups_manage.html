@@ -15,7 +15,7 @@
 	</fieldset>
 	<!-- ENDIF -->
 
-	<p class="info-paragraph">{L_GROUPS_EXPLAIN}</p>
+	<p class="info-paragraph">{L_GROUPS_MANAGE_EXPLAIN}</p>
 
 	<!-- IF S_EDIT -->
 		<h2>{L_GROUP_DETAILS}</h2>
@@ -286,6 +286,10 @@
 		</ul>
 	<!-- ELSE -->
 		<p class="info-paragraph"><strong>{L_NO_LEADERS}</strong></p>
+	<!-- ENDIF -->
+
+	<!-- IF S_LEADER_GROUPS_RESTRICTED -->
+		<p>{L_GROUP_LEADER_RESTRICTED}</p>
 	<!-- ENDIF -->
 
 	</div>
